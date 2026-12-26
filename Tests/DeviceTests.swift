@@ -1,0 +1,180 @@
+import XCTest
+
+/// The parts that need the rest of the phone: its photo library, its files and its text size.
+extension FlowTests {
+    /// The colours of a square on the screen, as 8 by 8 blocks. The pictures are hidden from VoiceOver, so tests can only look at them.
+    func colours(around middle: CGPoint, side: CGFloat) -> [Int] {
+        let screen = XCUIScreen.main.screenshot().image, scale = screen.size.width / app.frame.width
+        var bytes = [UInt8](repeating: 0, count: 8 * 8 * 4)
+        let context = CGContext(data: &bytes, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.interpolationQuality = .high
+        let pixels = scale * screen.scale
+        let area = CGRect(x: (middle.x - side / 2) * pixels, y: (middle.y - side / 2) * pixels, width: side * pixels, height: side * pixels)
+        context.draw(screen.cgImage!.cropping(to: area)!, in: CGRect(x: 0, y: 0, width: 8, height: 8))
+        return bytes.map(Int.init)
+    }
+    func difference(_ one: [Int], _ other: [Int]) -> Int { zip(one, other).map { abs($0 - $1) }.reduce(0, +) / one.count }
+    func rowPicture(_ name: String) -> [Int] {
+        let row = app.buttons["thing-" + name]
+        see(row)
+        Thread.sleep(forTimeInterval: 1)
+        return colours(around: CGPoint(x: row.frame.minX + 27, y: row.frame.midY), side: 36)
+    }
+    /// The large picture sits above the category’s name on the item page.
+    func pagePicture(_ category: String) -> [Int] {
+        let path = app.staticTexts[category]
+        see(path)
+        Thread.sleep(forTimeInterval: 1)
+        return colours(around: CGPoint(x: path.frame.midX, y: path.frame.minY - 18 - 105), side: 140)
+    }
+    func choosePhoto() {
+        tap(app.buttons["Choose a photo"])
+        let photo = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 20), "No photos to choose from")
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Change photo"].waitForExistence(timeout: 20), "The photo wasn’t used")
+    }
+
+    func testPhotoAndBackup() {
+        let name = "Milky cleanser", path = "Skin care › Cleansers"
+        launch("-Fresh", "-Sample")
+        tap(app.buttons["drawer-Skin care"])
+        let drawnRow = rowPicture(name)
+        tap(app.buttons["thing-" + name])
+        let drawnPage = pagePicture(path)
+        tap(app.buttons["Edit"])
+        choosePhoto()
+        shot("EditPhoto")
+        tap(app.buttons["Save"])
+        let page = pagePicture(path)
+        XCTAssertGreaterThan(difference(page, drawnPage), 12, "The item page still shows the drawing")
+
+        // The photo is still there after closing the app.
+        app.terminate()
+        launch()
+        tap(app.buttons["drawer-Skin care"])
+        let row = rowPicture(name)
+        XCTAssertGreaterThan(difference(row, drawnRow), 12, "The row still shows the drawing")
+        shot("PhotoRow")
+        tap(app.buttons["thing-" + name])
+        XCTAssertLessThan(difference(pagePicture(path), page), 4, "The item page shows another picture after reopening")
+        shot("PhotoItem")
+
+        // Export through the phone’s own save panel.
+        tap(app.navigationBars.buttons.firstMatch)
+        tap(app.navigationBars.buttons.firstMatch)
+        tap(app.buttons["Settings"])
+        tap(app.buttons["Export backup"])
+        savePanel()
+
+        // Delete the item. Reopening the app also deletes its photo, so only the backup has it.
+        tap(app.buttons["Done"])
+        tap(app.buttons["drawer-Skin care"])
+        tap(app.buttons["thing-" + name])
+        tap(app.buttons["More"])
+        tap(app.buttons["Delete item"])
+        tap(app.alerts.buttons["Delete"])
+        XCTAssertTrue(app.buttons["thing-" + name].waitForNonExistence(timeout: 6))
+        app.terminate()
+        launch()
+        XCTAssertEqual(app.buttons["drawer-Skin care"].label, "Skin care, 4 items, 1 running low")
+
+        tap(app.buttons["Settings"])
+        tap(app.buttons["Import backup"])
+        openPanel()
+        see(app.alerts["Replace what’s here?"])
+        shot("Replace")
+        tap(app.alerts.buttons["Replace"])
+        tap(app.buttons["Done"])
+        tap(app.buttons["drawer-Skin care"])
+        XCTAssertLessThan(difference(rowPicture(name), row), 4, "The row doesn’t show the photo from the backup")
+        XCTAssertEqual(count(name).label, "2 bottles")
+        tap(app.buttons["thing-" + name])
+        XCTAssertLessThan(difference(pagePicture(path), page), 4, "The item page doesn’t show the photo from the backup")
+        shot("Restored")
+    }
+    func savePanel() {
+        Thread.sleep(forTimeInterval: 4)
+        shot("SavePanel")
+        print("PANEL-SAVE\n" + app.debugDescription)
+        XCTFail("explore")
+    }
+    func openPanel() {
+        Thread.sleep(forTimeInterval: 4)
+        shot("OpenPanel")
+        print("PANEL-OPEN\n" + app.debugDescription)
+    }
+
+    /// The first item is kept, and the next one starts empty in the same category.
+    func testSaveAndAddAnother() {
+        launch("-Fresh")
+        tap(app.buttons["drawer-Knitting"])
+        tap(app.buttons["drawer-Yarn"])
+        tap(app.buttons["Add item"])
+        let name = app.textFields["thingName"]
+        see(name)
+        name.typeText("Mohair lace")
+        let another = app.buttons["Save and add another"]
+        for _ in 0..<6 where !(another.exists && another.isHittable) { app.swipeUp() }
+        tap(another)
+        see(name)
+        XCTAssertTrue(["", "Name"].contains(name.value as? String), "The name wasn’t emptied: \(String(describing: name.value))")
+        XCTAssertTrue(name.isHittable, "The new item starts out of sight")
+        XCTAssertTrue(app.staticTexts["Knitting › Yarn"].exists || app.buttons["thingDrawer"].label.contains("Knitting › Yarn"), "The category changed")
+        XCTAssertFalse(app.buttons["Save"].isEnabled)
+        shot("AddAnother")
+        // The keyboard is up already, for the next name.
+        name.typeText("Sock yarn")
+        tap(app.buttons["Save"])
+        see(count("Mohair lace"))
+        see(count("Sock yarn"))
+        XCTAssertEqual(count("Mohair lace").label, "1")
+        XCTAssertEqual(count("Sock yarn").label, "1")
+    }
+
+    /// Everything can be reached and fits across the screen at the biggest text size.
+    func testBiggestText() {
+        launch("-Fresh", "-Sample", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
+        shot("BigHome")
+        reach(app.buttons["Running low, 2"])
+        reach(app.buttons["Use soon, 1"])
+        reach(app.buttons["drawer-Knitting"])
+        shot("BigHome2")
+        reach(app.buttons["New category"])
+        shot("BigHome3")
+        reach(app.buttons["drawer-Skin care"], down: false)
+        app.buttons["drawer-Skin care"].tap()
+        see(app.buttons["drawer-Cleansers"])
+        shot("BigCategory")
+        reach(app.buttons["New subcategory"])
+        shot("BigCategory2")
+        reach(app.buttons["thing-Milky cleanser"])
+        reach(app.buttons["One more Milky cleanser"])
+        shot("BigCategory3")
+        reach(app.buttons["thing-Vitamin C drops"])
+        shot("BigCategory4")
+        reach(app.buttons["Add item"])
+        shot("BigCategory5")
+        reach(app.buttons["thing-Milky cleanser"], down: false)
+        app.buttons["thing-Milky cleanser"].tap()
+        see(app.buttons["wanted"])
+        shot("BigItem")
+        reach(app.buttons["One more Milky cleanser"])
+        shot("BigItem2")
+        reach(app.buttons["wanted"])
+        shot("BigItem3")
+        reach(app.staticTexts["Running low at, 1 bottle"].firstMatch)
+        shot("BigItem4")
+    }
+    /// Scrolls until something can be tapped, and checks that it isn’t wider than the screen.
+    func reach(_ element: XCUIElement, down: Bool = true, file: StaticString = #filePath, line: UInt = #line) {
+        let bar = app.tabBars.firstMatch.frame.minY
+        for _ in 0..<25 where !(element.exists && element.isHittable && element.frame.midY < bar) {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: down ? 0.7 : 0.35))
+            from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: down ? 0.35 : 0.7)))
+        }
+        XCTAssertTrue(element.exists && element.isHittable, "Can’t reach \(element)", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(element.frame.minX, 0, "Cut off on the left: \(element)", file: file, line: line)
+        XCTAssertLessThanOrEqual(element.frame.maxX, app.frame.width, "Cut off on the right: \(element)", file: file, line: line)
+    }
+}
