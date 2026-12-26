@@ -90,16 +90,15 @@ struct ShoppingScreen: View {
         .sheet(item: $adding) { ThingEditor(thing: $0, isNew: true) }
     }
     private func row(_ thing: Thing) -> some View {
-        HStack(spacing: 8) {
+        Beside(spacing: 8) {
             NavigationLink(value: Place.thing(thing.id)) {
-                HStack(spacing: 12) {
+                Beside {
                     ThingPicture(photo: thing.photo, drawer: thing.drawer, size: 48)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(thing.name).font(.body.weight(.semibold))
                         Subtitle(thing: thing)
                         Text(thing.count == 0 ? "None left" : "You have " + thing.amount).font(.caption).foregroundStyle(Color.muted)
-                    }.multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
+                    }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 }.contentShape(Rectangle())
             }.accessibilityElement(children: .combine)
             Button { buying = thing } label: {
@@ -120,6 +119,7 @@ struct ShoppingScreen: View {
 struct BoughtSheet: View {
     @Environment(Cupboard.self) private var cupboard
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
     let thing: Thing
     @State private var number: Double
     init(thing: Thing) {
@@ -127,6 +127,12 @@ struct BoughtSheet: View {
         _number = State(initialValue: thing.suggested)
     }
     var body: some View {
+        // The accessibility text sizes need the whole page, and may need to scroll.
+        Group {
+            if type.isAccessibilitySize { ScrollView { page.padding(.top, 20) } } else { page }
+        }.presentationDetents(type.isAccessibilitySize ? [.large] : [.height(320), .medium]).presentationDragIndicator(.visible).sheetTheme()
+    }
+    private var page: some View {
         VStack(spacing: 20) {
             Text("How many did you buy?").display(22)
             Text(thing.name).foregroundStyle(Color.muted)
@@ -135,7 +141,7 @@ struct BoughtSheet: View {
                 VStack(spacing: 0) {
                     Text(Amount.number(number)).font(.system(.largeTitle, design: .rounded, weight: .bold))
                     if !thing.unit.isEmpty { Text(Amount.name(thing.unit, number)).font(.subheadline).foregroundStyle(Color.muted) }
-                }.frame(width: 100)
+                }.frame(width: type.isAccessibilitySize ? 180 : 100)
                 button("plus", "More") { number += 1 }
             }
             Button {
@@ -143,11 +149,10 @@ struct BoughtSheet: View {
                 dismiss()
             } label: { Text("Add to my stock").capsuleButton() }
         }.buttonStyle(.plain).multilineTextAlignment(.center).padding(24).frame(maxWidth: .infinity)
-            .presentationDetents([.height(320), .medium]).presentationDragIndicator(.visible).sheetTheme()
     }
     private func button(_ symbol: String, _ label: String, _ work: @escaping () -> Void) -> some View {
         Button(action: work) {
-            Image(systemName: symbol).font(.title3.bold()).foregroundStyle(Color.berry).frame(width: 52, height: 52).background(Color.petal, in: Circle())
+            Image(systemName: symbol).font(.title3.bold()).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Color.berry).frame(width: 52, height: 52).background(Color.petal, in: Circle())
         }.accessibilityLabel(label)
     }
 }

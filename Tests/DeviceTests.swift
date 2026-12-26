@@ -94,15 +94,24 @@ extension FlowTests {
         shot("Restored")
     }
     func savePanel() {
-        Thread.sleep(forTimeInterval: 4)
+        let save = app.buttons["DOCPicker.actionButton"]
+        XCTAssertTrue(save.waitForExistence(timeout: 20), "The save panel didn’t open")
+        XCTAssertEqual(app.textFields["DOCPicker.filenameTextField"].value as? String, "Armoire backup")
         shot("SavePanel")
-        print("PANEL-SAVE\n" + app.debugDescription)
-        XCTFail("explore")
+        tap(save)
+        // A backup from an earlier run may be there already.
+        let replace = app.buttons["Replace"].firstMatch
+        if replace.waitForExistence(timeout: 3) { replace.tap() }
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10), "The save panel didn’t close")
+        XCTAssertFalse(app.alerts["Backup"].exists, "The export reported a problem")
     }
     func openPanel() {
-        Thread.sleep(forTimeInterval: 4)
+        let file = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'Armoire backup'")).firstMatch
+        if !file.waitForExistence(timeout: 20) { print("PANEL-OPEN\n" + app.debugDescription) }
         shot("OpenPanel")
-        print("PANEL-OPEN\n" + app.debugDescription)
+        tap(file)
+        let open = app.buttons["DOCPicker.actionButton"]
+        if open.waitForExistence(timeout: 2) && open.isEnabled { open.tap() }
     }
 
     /// The first item is kept, and the next one starts empty in the same category.
@@ -136,9 +145,11 @@ extension FlowTests {
     func testBiggestText() {
         launch("-Fresh", "-Sample", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
         shot("BigHome")
+        fits("Running", .footnote, .regular, in: app.staticTexts["Running low"].firstMatch)
         reach(app.buttons["Running low, 2"])
         reach(app.buttons["Use soon, 1"])
         reach(app.buttons["drawer-Knitting"])
+        fits("Knitting", .headline, .semibold, in: app.buttons["drawer-Knitting"], margin: 26)
         shot("BigHome2")
         reach(app.buttons["New category"])
         shot("BigHome3")
@@ -146,9 +157,11 @@ extension FlowTests {
         app.buttons["drawer-Skin care"].tap()
         see(app.buttons["drawer-Cleansers"])
         shot("BigCategory")
+        fits("Moisturisers", .footnote, .semibold, in: app.buttons["drawer-Moisturisers"], margin: 20)
         reach(app.buttons["New subcategory"])
         shot("BigCategory2")
         reach(app.buttons["thing-Milky cleanser"])
+        fits("cleanser", .body, .semibold, in: app.buttons["thing-Milky cleanser"])
         reach(app.buttons["One more Milky cleanser"])
         shot("BigCategory3")
         reach(app.buttons["thing-Vitamin C drops"])
@@ -165,6 +178,28 @@ extension FlowTests {
         shot("BigItem3")
         reach(app.staticTexts["Running low at, 1 bottle"].firstMatch)
         shot("BigItem4")
+        tap(app.tabBars.buttons["To buy"])
+        let bought = app.buttons["Bought Cleansing balm"]
+        see(bought)
+        shot("BigToBuy")
+        reach(bought)
+        // SwiftUI draws a bold subheadline in semibold.
+        fits("Bought", .subheadline, .semibold, in: bought, margin: 28)
+        bought.tap()
+        see(app.buttons["Add to my stock"])
+        shot("BigBought")
+        // The name takes two lines. On one, its end is missing.
+        let title = app.staticTexts["How many did you buy?"], name = app.staticTexts.matching(identifier: "Cleansing balm").allElementsBoundByIndex.last { $0.isHittable }
+        XCTAssertGreaterThan(name?.frame.height ?? 0, 90, "The name is cut short")
+        XCTAssertLessThan(title.frame.maxY, name?.frame.minY ?? 0)
+        reach(app.buttons["Add to my stock"])
+    }
+    /// The longest word has to fit on one line, or it’s broken in the middle or cut short.
+    func fits(_ word: String, _ style: UIFont.TextStyle, _ weight: UIFont.Weight, in element: XCUIElement, margin: CGFloat = 0, file: StaticString = #filePath, line: UInt = #line) {
+        see(element, file: file, line: line)
+        let size = UIFont.preferredFont(forTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)).pointSize
+        let needed = (word as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: size, weight: weight)]).width
+        XCTAssertGreaterThanOrEqual(element.frame.width - margin + 1, needed, "“\(word)” doesn’t fit", file: file, line: line)
     }
     /// Scrolls until something can be tapped, and checks that it isn’t wider than the screen.
     func reach(_ element: XCUIElement, down: Bool = true, file: StaticString = #filePath, line: UInt = #line) {

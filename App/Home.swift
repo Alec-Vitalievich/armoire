@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HomeScreen: View {
     @Environment(Cupboard.self) private var cupboard
+    @Environment(\.dynamicTypeSize) private var type
     @State private var path: [Place] = []
     @State private var settings = false
     @State private var adding: Thing?
@@ -19,12 +20,12 @@ struct HomeScreen: View {
                             .font(.subheadline).foregroundStyle(Color.muted)
                     }
                     if low + soon > 0 {
-                        HStack(spacing: 12) {
+                        Beside {
                             if low > 0 { notice(low, "Running low", "arrow.down.circle.fill", .low) }
                             if soon > 0 { notice(soon, "Use soon", "hourglass", .useSoon) }
                         }
                     }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 14) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 280 : 150), spacing: 14)], spacing: 14) {
                         ForEach(tops) { DrawerCard(drawer: $0, editing: $editing) }
                         Button { editing = Drawer("") } label: {
                             VStack(spacing: 8) {
@@ -63,7 +64,7 @@ struct HomeScreen: View {
                 Image(systemName: symbol).font(.title3).foregroundStyle(Color.berry)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("\(number)").font(.title3.bold())
-                    Text(title).font(.footnote).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(title).font(.footnote).foregroundStyle(Color.muted).lineLimit(type.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
             }.panel(13, radius: 20, fill: .petal)
@@ -74,6 +75,7 @@ struct HomeScreen: View {
 /// A category on the home page.
 struct DrawerCard: View {
     @Environment(Cupboard.self) private var cupboard
+    @Environment(\.dynamicTypeSize) private var type
     let drawer: Drawer
     @Binding var editing: Drawer?
     var small = false
@@ -83,7 +85,7 @@ struct DrawerCard: View {
             VStack(spacing: small ? 6 : 10) {
                 Picture(name: drawer.picture, size: small ? 66 : 104)
                 VStack(spacing: 1) {
-                    Text(drawer.name).font(small ? .footnote.weight(.semibold) : .headline).lineLimit(2).minimumScaleFactor(0.8)
+                    Text(drawer.name).font(small ? .footnote.weight(.semibold) : .headline).lineLimit(type.isAccessibilitySize ? nil : 2).minimumScaleFactor(0.8)
                     Text(counted(inside.count, "item")).font(small ? .caption2 : .footnote).foregroundStyle(Color.muted)
                 }.multilineTextAlignment(.center)
             }
@@ -91,7 +93,7 @@ struct DrawerCard: View {
             .panel(small ? 10 : 13, radius: small ? 20 : 24)
             .overlay(alignment: .topTrailing) {
                 if low > 0 {
-                    Text("\(low)").font(.caption2.bold()).foregroundStyle(.white).frame(minWidth: 20, minHeight: 20)
+                    Text("\(low)").font(.caption2.bold()).foregroundStyle(.white).padding(.horizontal, type.isAccessibilitySize ? 10 : 0).frame(minWidth: 20, minHeight: 20)
                         .background(Color.berryFill, in: Capsule()).padding(small ? 7 : 11)
                 }
             }

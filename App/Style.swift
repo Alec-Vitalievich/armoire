@@ -172,18 +172,32 @@ struct Empty: View {
     }
 }
 
+/// Side by side, or one above the other at the accessibility text sizes, where words need the whole width.
+struct Beside<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var type
+    var spacing: CGFloat = 12
+    var below = HorizontalAlignment.leading
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: below, spacing: 10)) : AnyLayout(HStackLayout(spacing: spacing))
+        layout { content() }
+    }
+}
+
 /// Brand and shade on one line, or on two when they don’t fit.
 struct Subtitle: View {
     let thing: Thing
+    var font = Font.footnote
+    var side = HorizontalAlignment.leading
     var body: some View {
         if !thing.subtitle.isEmpty {
             ViewThatFits(in: .horizontal) {
                 Text(thing.subtitle).lineLimit(1)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(thing.brand)
-                    Text(thing.detail)
+                VStack(alignment: side, spacing: 1) {
+                    if !thing.brand.isEmpty { Text(thing.brand) }
+                    if !thing.detail.isEmpty { Text(thing.detail) }
                 }
-            }.font(.footnote).foregroundStyle(Color.muted)
+            }.font(font).foregroundStyle(Color.muted)
         }
     }
 }

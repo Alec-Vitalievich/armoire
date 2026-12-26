@@ -4,6 +4,7 @@ import SwiftUI
 struct DrawerScreen: View {
     @Environment(Cupboard.self) private var cupboard
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
     let id: UUID
     @AppStorage("order") private var order = Order.name
     @State private var adding: Thing?
@@ -24,7 +25,7 @@ struct DrawerScreen: View {
                     if !above.isEmpty { Text(above).font(.footnote.weight(.semibold)).foregroundStyle(Color.berry) }
                     Text(drawer.name).display(31).accessibilityAddTraits(.isHeader)
                 }.padding(.bottom, 4)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 280 : 96), spacing: 10)], spacing: 10) {
                     ForEach(children) { DrawerCard(drawer: $0, editing: $editing, small: true) }
                     Button { editing = Drawer("", drawer.picture, in: id) } label: {
                         VStack(spacing: 6) {

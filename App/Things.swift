@@ -3,6 +3,7 @@ import SwiftUI
 
 struct CountButtons: View {
     @Environment(Cupboard.self) private var cupboard
+    @Environment(\.dynamicTypeSize) private var type
     let thing: Thing
     var large = false
     var body: some View {
@@ -14,7 +15,7 @@ struct CountButtons: View {
                 if !thing.unit.isEmpty {
                     Text(Amount.name(thing.unit, thing.count)).font(large ? .subheadline : .caption2).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.7)
                 }
-            }.frame(width: large ? 110 : 44)
+            }.frame(width: type.isAccessibilitySize ? 190 : large ? 110 : 44)
                 .accessibilityElement(children: .ignore).accessibilityLabel(thing.amount).accessibilityIdentifier("count-" + thing.name)
             button("plus", "One more \(thing.name)", 1)
         }
@@ -49,17 +50,16 @@ struct ThingRow: View {
     var showsPlace = false
     @Environment(Cupboard.self) private var cupboard
     var body: some View {
-        HStack(spacing: 6) {
+        Beside(spacing: 6) {
             NavigationLink(value: Place.thing(thing.id)) {
-                HStack(spacing: 12) {
+                Beside {
                     ThingPicture(photo: thing.photo, drawer: thing.drawer)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(thing.name).font(.body.weight(.semibold))
                         Subtitle(thing: thing)
                         if showsPlace { Text(cupboard.stock.pathName(thing.drawer)).font(.caption).foregroundStyle(Color.muted) }
                         ThingChips(thing: thing)
-                    }.multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
+                    }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 }.contentShape(Rectangle())
             }.accessibilityElement(children: .combine).accessibilityIdentifier("thing-" + thing.name)
             CountButtons(thing: thing)
@@ -70,6 +70,7 @@ struct ThingRow: View {
 struct ThingScreen: View {
     @Environment(Cupboard.self) private var cupboard
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
     let id: UUID
     @State private var editing: Thing?
     @State private var copying: Thing?
@@ -84,8 +85,8 @@ struct ThingScreen: View {
                 VStack(spacing: 5) {
                     Text(cupboard.stock.pathName(thing.drawer)).font(.footnote.weight(.semibold)).foregroundStyle(Color.berry)
                     Text(thing.name).display(28).accessibilityAddTraits(.isHeader)
-                    if !thing.subtitle.isEmpty { Text(thing.subtitle).foregroundStyle(Color.muted) }
-                    HStack { ThingChips(thing: thing) }.padding(.top, 3)
+                    Subtitle(thing: thing, font: .body, side: .center)
+                    Beside(spacing: 8, below: .center) { ThingChips(thing: thing) }.padding(.top, 3)
                 }.multilineTextAlignment(.center)
                 CountButtons(thing: thing, large: true)
                 ViewThatFits(in: .horizontal) {
@@ -97,10 +98,10 @@ struct ThingScreen: View {
                     VStack(spacing: 0) {
                         ForEach(facts, id: \.0) { fact in
                             if fact.0 != facts[0].0 { Divider() }
-                            HStack(alignment: .firstTextBaseline) {
+                            Beside {
                                 Text(fact.0).foregroundStyle(Color.muted)
-                                Spacer()
-                                Text(fact.1).multilineTextAlignment(.trailing)
+                                Text(fact.1).multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing)
+                                    .frame(maxWidth: .infinity, alignment: type.isAccessibilitySize ? .leading : .trailing)
                             }.font(.subheadline).padding(.vertical, 11).accessibilityElement(children: .combine)
                         }
                     }.panel(15)
