@@ -172,33 +172,18 @@ struct Empty: View {
     }
 }
 
-/// Lays short buttons out in rows.
-struct Flow: Layout {
-    var spacing: CGFloat = 8
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let places = place(subviews, proposal.width ?? .infinity)
-        return CGSize(width: proposal.width ?? places.map(\.maxX).max() ?? 0, height: places.map(\.maxY).max() ?? 0)
-    }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (view, frame) in zip(subviews, place(subviews, bounds.width)) {
-            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
-        }
-    }
-    private func place(_ views: Subviews, _ width: CGFloat) -> [CGRect] {
-        var x: CGFloat = 0, y: CGFloat = 0, tall: CGFloat = 0
-        return views.map { view in
-            var size = view.sizeThatFits(.unspecified)
-            size.width = min(size.width, width)
-            if x > 0 && x + size.width > width {
-                x = 0
-                y += tall + spacing
-                tall = 0
-            }
-            defer {
-                x += size.width + spacing
-                tall = max(tall, size.height)
-            }
-            return CGRect(origin: CGPoint(x: x, y: y), size: size)
+/// Brand and shade on one line, or on two when they don’t fit.
+struct Subtitle: View {
+    let thing: Thing
+    var body: some View {
+        if !thing.subtitle.isEmpty {
+            ViewThatFits(in: .horizontal) {
+                Text(thing.subtitle).lineLimit(1)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(thing.brand)
+                    Text(thing.detail)
+                }
+            }.font(.footnote).foregroundStyle(Color.muted)
         }
     }
 }

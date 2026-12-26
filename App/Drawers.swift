@@ -30,7 +30,7 @@ struct DrawerScreen: View {
                         VStack(spacing: 6) {
                             Image(systemName: "plus").font(.title3.weight(.medium))
                             Text("Subcategory").font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                        }.foregroundStyle(Color.berry).frame(maxWidth: .infinity, minHeight: children.isEmpty ? 64 : 138)
+                        }.foregroundStyle(Color.berry).frame(maxWidth: .infinity, minHeight: children.isEmpty ? 64 : 122)
                             .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Color.berry.opacity(0.45), style: .init(lineWidth: 1.3, dash: [5, 5])))
                             .contentShape(Rectangle())
                     }.accessibilityLabel("New subcategory")

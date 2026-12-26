@@ -87,7 +87,7 @@ struct DrawerCard: View {
                     Text(counted(inside.count, "item")).font(small ? .caption2 : .footnote).foregroundStyle(Color.muted)
                 }.multilineTextAlignment(.center)
             }
-            .frame(maxWidth: .infinity, minHeight: small ? 118 : 146, alignment: .top)
+            .frame(maxWidth: .infinity, minHeight: small ? 102 : 146, alignment: .top)
             .panel(small ? 10 : 13, radius: small ? 20 : 24)
             .overlay(alignment: .topTrailing) {
                 if low > 0 {

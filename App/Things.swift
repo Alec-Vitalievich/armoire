@@ -55,7 +55,7 @@ struct ThingRow: View {
                     ThingPicture(photo: thing.photo, drawer: thing.drawer)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(thing.name).font(.body.weight(.semibold))
-                        if !thing.subtitle.isEmpty { Text(thing.subtitle).font(.footnote).foregroundStyle(Color.muted) }
+                        Subtitle(thing: thing)
                         if showsPlace { Text(cupboard.stock.pathName(thing.drawer)).font(.caption).foregroundStyle(Color.muted) }
                         ThingChips(thing: thing)
                     }.multilineTextAlignment(.leading)
@@ -88,14 +88,10 @@ struct ThingScreen: View {
                     HStack { ThingChips(thing: thing) }.padding(.top, 3)
                 }.multilineTextAlignment(.center)
                 CountButtons(thing: thing, large: true)
-                Flow(spacing: 10) {
-                    Button { cupboard.stock.change(id) { $0.wanted.toggle() } } label: {
-                        Label(thing.wanted ? "On your list" : "Add to shopping list", systemImage: thing.wanted ? "checkmark" : "basket").capsuleButton(solid: !thing.wanted)
-                    }.accessibilityIdentifier("wanted")
-                    if thing.opened != nil && thing.count > 0 {
-                        Button { cupboard.stock.change(id) { $0.finishOne() } } label: { Label("Finished this one", systemImage: "checkmark.seal").capsuleButton(solid: false) }
-                    }
-                }.frame(maxWidth: 420)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { actions(thing) }
+                    VStack(spacing: 10) { actions(thing) }
+                }
                 let facts = facts(thing)
                 if !facts.isEmpty {
                     VStack(spacing: 0) {
@@ -140,6 +136,20 @@ struct ThingScreen: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { Text("This can’t be undone. If you’ve only run out, you can leave it here at 0.") }
+    }
+    @ViewBuilder private func actions(_ thing: Thing) -> some View {
+        if thing.toBuy && thing.lowAt != nil && thing.level != .fine {
+            // It’s there because it ran low, so only buying some takes it off.
+            Label("On your shopping list", systemImage: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Color.berry)
+                .frame(minHeight: 46).accessibilityIdentifier("listed")
+        } else {
+            Button { cupboard.stock.change(id) { $0.wanted.toggle() } } label: {
+                Label(thing.wanted ? "Take off shopping list" : "Add to shopping list", systemImage: thing.wanted ? "minus" : "basket").capsuleButton(solid: !thing.wanted)
+            }.accessibilityIdentifier("wanted")
+        }
+        if thing.opened != nil && thing.count > 0 {
+            Button { cupboard.stock.change(id) { $0.finishOne() } } label: { Label("Finished this one", systemImage: "checkmark.seal").capsuleButton(solid: false) }
+        }
     }
     private func facts(_ thing: Thing) -> [(String, String)] {
         var facts: [(String, String)] = []
@@ -290,7 +300,7 @@ struct ThingEditor: View {
                 if Camera.isThere { Button("Take a photo", systemImage: "camera") { camera = true } }
                 if thing.photo != nil { Button("Remove photo", systemImage: "xmark") { thing.photo = nil } }
             }.font(.subheadline).buttonStyle(.borderless).disabled(working)
-        }.padding(.vertical, 4)
+        }.padding(.vertical, 4).alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
     }
     private func use(_ load: () async throws -> Data?) async {
         working = true
