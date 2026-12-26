@@ -78,7 +78,7 @@ import XCTest
         tap(app.buttons["One fewer Milky cleanser"])
         XCTAssertEqual(count("Milky cleanser").label, "1 bottle")
         tap(app.buttons["thing-Milky cleanser"])
-        see(app.buttons["wanted"])
+        see(app.descendants(matching: .any)["listed"].firstMatch)
         shot("Item")
         tap(app.buttons["Edit"])
         see(app.textFields["thingName"])
@@ -101,6 +101,22 @@ import XCTest
         search.typeText("yarn pink")
         see(count("Merino double knit"))
         XCTAssertFalse(count("Milky cleanser").exists)
+    }
+
+    func testListByHand() {
+        launch("-Fresh", "-Sample")
+        tap(app.buttons["drawer-Makeup"])
+        tap(app.buttons["thing-Satin lipstick"])
+        XCTAssertEqual(app.buttons["wanted"].label, "Add to shopping list")
+        tap(app.buttons["wanted"])
+        XCTAssertEqual(app.buttons["wanted"].label, "Take off shopping list")
+        shot("ItemWanted")
+        tap(app.tabBars.buttons["To buy"])
+        see(app.buttons["Bought Satin lipstick"])
+        tap(app.tabBars.buttons["Home"])
+        tap(app.buttons["wanted"])
+        tap(app.tabBars.buttons["To buy"])
+        XCTAssertTrue(app.buttons["Bought Satin lipstick"].waitForNonExistence(timeout: 6))
     }
 
     func testPicturesInTheDark() {

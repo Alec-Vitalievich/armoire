@@ -96,7 +96,7 @@ struct ShoppingScreen: View {
                     ThingPicture(photo: thing.photo, drawer: thing.drawer, size: 48)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(thing.name).font(.body.weight(.semibold))
-                        if !thing.subtitle.isEmpty { Text(thing.subtitle).font(.footnote).foregroundStyle(Color.muted) }
+                        Subtitle(thing: thing)
                         Text(thing.count == 0 ? "None left" : "You have " + thing.amount).font(.caption).foregroundStyle(Color.muted)
                     }.multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
