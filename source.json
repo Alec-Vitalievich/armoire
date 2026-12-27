@@ -12,7 +12,18 @@
       "iconURL": "https://raw.githubusercontent.com/Alec-Vitalievich/armoire/gh-pages/icon.png",
       "subtitle": "Home stock & storage",
       "localizedDescription": "Sort skin care, makeup, hair products, sewing, knitting or anything else into categories and subcategories. See what you have, where it is and what’s running out, with a shopping list that fills itself.",
-      "versions": []
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "1",
+          "size": 6605068,
+          "sha256": "5d0f859720195ae1c4085a77b338743e1217bb3be13161a098b714b5a6b7c2d3",
+          "minOSVersion": "17.0",
+          "downloadURL": "https://github.com/Alec-Vitalievich/armoire/releases/download/v1.0.0/Armoire.ipa",
+          "date": "2026-12-27T04:39:56Z",
+          "localizedDescription": "The first version: categories, subcategories, amounts and a shopping list"
+        }
+      ]
     }
   ],
   "news": []
