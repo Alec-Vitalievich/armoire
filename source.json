@@ -1,0 +1,19 @@
+{
+  "name": "Armoire",
+  "identifier": "studio.armoire.Stock.source",
+  "sourceURL": "https://raw.githubusercontent.com/Alec-Vitalievich/armoire/gh-pages/source.json",
+  "website": "https://github.com/Alec-Vitalievich/armoire",
+  "iconURL": "https://raw.githubusercontent.com/Alec-Vitalievich/armoire/gh-pages/icon.png",
+  "apps": [
+    {
+      "name": "Armoire",
+      "developerName": "Alec-Vitalievich",
+      "bundleIdentifier": "studio.armoire.Stock",
+      "iconURL": "https://raw.githubusercontent.com/Alec-Vitalievich/armoire/gh-pages/icon.png",
+      "subtitle": "Home stock & storage",
+      "localizedDescription": "Sort skin care, makeup, hair products, sewing, knitting or anything else into categories and subcategories. See what you have, where it is and what’s running out, with a shopping list that fills itself.",
+      "versions": []
+    }
+  ],
+  "news": []
+}
