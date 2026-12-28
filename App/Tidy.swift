@@ -215,7 +215,7 @@ struct SeveralScreen: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Milky cleanser\nCotton pads x3", text: $text, axis: .vertical).lineLimit(5...14).focused($typing).accessibilityIdentifier("severalText")
+                    Lines("Milky cleanser\nCotton pads x3", text: $text, lines: 5...14).focused($typing).accessibilityIdentifier("severalText")
                 } header: { Text("One on each line") } footer: { Text("Add x3 after a name if you have three. You can fill in brands, photos and dates later.") }.warmRows(scheme)
                 Section {
                     NavigationLink {

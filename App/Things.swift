@@ -272,7 +272,7 @@ struct ThingEditor: View {
                         }
                     } footer: { Text("If you choose No, it won’t go on your shopping list by itself.") }.warmRows(scheme)
                     Section("Notes") {
-                        TextField("Anything to remember", text: $thing.notes, axis: .vertical).lineLimit(3...8)
+                        Lines("Anything to remember", text: $thing.notes, lines: 3...8)
                     }.warmRows(scheme)
                     if isNew {
                         Section {
