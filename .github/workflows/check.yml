@@ -3,24 +3,21 @@ name: Check changes
 on:
   workflow_dispatch:
     inputs:
-      phone:
-        description: The simulator to use, such as iPhone 17 or iPhone SE (3rd generation)
-        default: iPhone 17
       tests:
-        description: Only these tests, with spaces between them. Empty runs them all.
+        description: Tests for iPhone 17, with spaces between them. Empty runs them all, and “none” runs none.
         default: ''
+      small:
+        description: Tests for the small iPhone SE, written the same way.
+        default: testSeveralAndPlaces testFinishAndSkip
 permissions:
   contents: read
 concurrency:
-  group: check-${{ github.ref }}-${{ inputs.phone }}
+  group: check-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 60
-    env:
-      PHONE: ${{ inputs.phone }}
-      TESTS: ${{ inputs.tests }}
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v6
         with:
@@ -31,20 +28,39 @@ jobs:
           echo "DEVELOPER_DIR=$(find /Applications -maxdepth 1 -name 'Xcode_[0-9]*.app' | grep -E '/Xcode_[0-9.]+[.]app$' | sort -V | tail -1)/Contents/Developer" >> "$GITHUB_ENV"
           swiftc App/AppLook.swift App/BackupLog.swift App/Domain.swift Tests/BackupTests.swift Tests/LogicTests.swift -o "$RUNNER_TEMP/checks"
           "$RUNNER_TEMP/checks"
-      - name: Use the app in an iPhone simulator
+      - name: Build for the simulator
+        id: build
         run: |
           set -eo pipefail
           xcodebuild -version
+          xcodebuild build-for-testing -project Armoire.xcodeproj -scheme Armoire -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO | grep -E 'error:|warning:|\*\*'
+          cat > "$RUNNER_TEMP/try.sh" <<'END'
+          # A phone, a name for the results, then the tests.
+          set -eo pipefail
+          phone="$1" name="$2" tests="$3"
+          [ "$tests" = none ] && exit 0
           runtime="$(xcrun simctl list runtimes available | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+' | sort -V | tail -1)"
-          device="$(xcrun simctl create "Armoire test" "$PHONE" "$runtime")"
+          device="$(xcrun simctl create "Armoire $name" "$phone" "$runtime")"
           only=()
-          for test in $TESTS; do only+=("-only-testing:FlowTests/FlowTests/$test"); done
-          xcodebuild test -project Armoire.xcodeproj -scheme Armoire -destination "id=$device" CODE_SIGNING_ALLOWED=NO ${only[@]+"${only[@]}"} -resultBundlePath "$RUNNER_TEMP/screens.xcresult" | grep -E 'error:|Test Case|Executed|\*\*'
-      - name: Take the pictures out of the results
-        if: always()
-        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/screens.xcresult" --output-path "$RUNNER_TEMP/screens"
+          for test in $tests; do only+=("-only-testing:FlowTests/FlowTests/$test"); done
+          code=0
+          xcodebuild test-without-building -project Armoire.xcodeproj -scheme Armoire -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/build" ${only[@]+"${only[@]}"} -resultBundlePath "$RUNNER_TEMP/$name.xcresult" | grep -E 'error:|Test Case|Executed|\*\*' || code=$?
+          xcrun simctl shutdown "$device" || true
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$name.xcresult" --output-path "$RUNNER_TEMP/screens/$name"
+          exit $code
+          END
+          mkdir -p "$RUNNER_TEMP/screens"
+      - name: Use the app on an iPhone 17
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: bash "$RUNNER_TEMP/try.sh" 'iPhone 17' large "$TESTS"
+      - name: Use the app on an iPhone SE
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          TESTS: ${{ inputs.small }}
+        run: bash "$RUNNER_TEMP/try.sh" 'iPhone SE (3rd generation)' small "$TESTS"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           name: screens
           path: ${{ runner.temp }}/screens
