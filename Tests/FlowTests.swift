@@ -152,6 +152,10 @@ import XCTest
         shot("Choose")
         tap(app.buttons["act-Place"])
         shot("ChoosePlace")
+        // Going back without choosing a place keeps what was ticked.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        see(app.navigationBars["2 chosen"])
+        tap(app.buttons["act-Place"])
         tap(app.buttons["Yarn box"])
         XCTAssertEqual(app.staticTexts["chosenDone"].firstMatch.label, "2 items kept in Yarn box")
         tap(app.buttons["choose-Sock yarn"])
@@ -182,6 +186,24 @@ import XCTest
         tap(app.navigationBars.buttons.firstMatch)
         XCTAssertEqual(app.buttons["spot-Sewing basket"].label, "Sewing basket, 6 items")
         XCTAssertFalse(app.buttons["spot-Yarn box"].exists)
+    }
+
+    /// Notes can have more than one line.
+    func testLongNotes() {
+        launch("-Fresh", "-Sample")
+        tap(app.buttons["drawer-Makeup"])
+        tap(app.buttons["thing-Satin lipstick"])
+        tap(app.buttons["Edit"])
+        let notes = app.textViews.firstMatch
+        for _ in 0..<8 where !(notes.exists && notes.isHittable) { app.swipeUp() }
+        tap(notes)
+        notes.typeText("Lovely for winter\nToo dark for summer")
+        XCTAssertEqual(notes.value as? String, "Lovely for winter\nToo dark for summer")
+        shot("Notes")
+        tap(app.buttons["Save"])
+        app.swipeUp()
+        see(app.staticTexts["Lovely for winter\nToo dark for summer"])
+        shot("NotesSaved")
     }
 
     /// Deleted items can come back, together with their category, even after closing the app.
@@ -259,5 +281,14 @@ import XCTest
         tap(app.buttons["Use soon, 1"])
         see(count("Vitamin C drops"))
         shot("UseSoonDark")
+        tap(app.navigationBars.buttons.firstMatch)
+        tap(app.buttons["spots"])
+        see(app.buttons["spot-Bathroom shelf"])
+        shot("PlacesDark")
+        tap(app.buttons["spot-Bathroom shelf"])
+        tap(app.buttons["More"])
+        tap(app.buttons["Choose items"])
+        tap(app.buttons["choose-Milky cleanser"])
+        shot("ChooseDark")
     }
 }
