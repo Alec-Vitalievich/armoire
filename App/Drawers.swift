@@ -11,6 +11,8 @@ struct DrawerScreen: View {
     @State private var editing: Drawer?
     @State private var arranging = false
     @State private var deleting = false
+    @State private var several = false
+    @State private var choosing = false
     var body: some View {
         // Empty for the moment it takes to leave after deleting it.
         if let drawer = cupboard.stock.drawer(id) { page(drawer) } else { Color.paper.ignoresSafeArea() }
@@ -52,12 +54,16 @@ struct DrawerScreen: View {
                 Button { adding = Thing(in: id) } label: {
                     Label("Add item", systemImage: "plus").capsuleButton()
                 }.frame(maxWidth: .infinity).padding(.top, 14)
+                Button { several = true } label: {
+                    Label("Add several", systemImage: "list.bullet").capsuleButton(solid: false)
+                }.frame(maxWidth: .infinity)
             }.contentWidth().padding(.bottom, 24)
         }
         .buttonStyle(.plain).background(Color.paper).toolbarTitleDisplayMode(.inline)
         .toolbar {
             Menu("More", systemImage: "ellipsis.circle") {
                 Button("Edit category", systemImage: "pencil") { editing = drawer }
+                if !filled.isEmpty { Button("Choose items", systemImage: "checklist") { choosing = true } }
                 if children.count > 1 { Button("Arrange subcategories", systemImage: "arrow.up.arrow.down") { arranging = true } }
                 Picker("Sort items", systemImage: "line.3.horizontal.decrease", selection: $order) {
                     ForEach(Order.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -68,6 +74,8 @@ struct DrawerScreen: View {
         .sheet(item: $adding) { ThingEditor(thing: $0, isNew: true) }
         .sheet(item: $editing) { DrawerEditor(drawer: $0) }
         .sheet(isPresented: $arranging) { ArrangeScreen(parent: id) }
+        .sheet(isPresented: $several) { SeveralScreen(drawer: id) }
+        .sheet(isPresented: $choosing) { ChooseScreen(filled.flatMap { Stock.sorted(stock.things(in: $0.id), order) }.map(\.id)) }
         .alert("Delete “\(drawer.name)”?", isPresented: $deleting) {
             let own = stock.things(in: id).count, all = stock.inside(id).count
             if let parent = stock.drawer(drawer.parent), all + children.count > 0 {
@@ -78,7 +86,7 @@ struct DrawerScreen: View {
             Button(all == 0 ? "Delete" : "Delete with " + counted(all, "item"), role: .destructive) { leave { $0.removeAll(id) } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(stock.inside(id).isEmpty && children.isEmpty ? "It’s empty." : "It holds \(counted(stock.inside(id).count, "item")) and \(counted(family.count - 1, "subcategory", "subcategories")). Deleted items can’t be brought back.")
+            Text(stock.inside(id).isEmpty && children.isEmpty ? "It’s empty." : "It holds \(counted(stock.inside(id).count, "item")) and \(counted(family.count - 1, "subcategory", "subcategories")). You can bring deleted items back from Settings for \(Deleted.days) days.")
         }
     }
     private func leave(_ work: (inout Stock) -> Void) {

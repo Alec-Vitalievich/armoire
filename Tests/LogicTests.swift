@@ -6,6 +6,8 @@ import Foundation
         BackupTests.run()
         try categories()
         items()
+        try tidying()
+        useAndFinish()
         amounts()
         try saves()
         colours()
@@ -112,6 +114,99 @@ import Foundation
         check(stock.used(\.place) == ["Shelf", "Bathroom", "Box"], "Most used first")
     }
 
+    static func tidying() throws {
+        let top = Drawer("Sewing"), sub = Drawer("Thread", "thread", in: top.id), other = Drawer("Hair"), now = Date(timeIntervalSinceReferenceDate: 800_000_000), day = 86400.0
+        var stock = Stock(drawers: [top, sub, other])
+        var thread = Thing("Cotton", in: sub.id), clip = Thing("Clip", in: other.id)
+        thread.place = "Basket"
+        thread.photo = UUID().uuidString + ".jpg"
+        clip.place = "basket"
+        thread.added = now
+        clip.added = now - day
+        stock.put(thread)
+        stock.put(clip)
+        let fresh = Stock.starter
+        check(stock.likelyDrawer == sub.id && fresh.likelyDrawer == fresh.drawers[0].id, "A new item goes where the last one did")
+
+        stock.renamePlace("basket", "  ")
+        check(stock.thing(clip.id)?.place == "basket", "A place needs a name")
+        stock.renamePlace("basket", "Basket ")
+        check(stock.kept(at: "Basket").count == 2 && stock.used(\.place) == ["Basket"], "Two spellings join up")
+
+        let before = stock
+        stock.removeAll(top.id, now)
+        check(stock.things.count == 1 && stock.drawers == [other] && stock.deleted.count == 1, "Deleted with its category")
+        check(stock.photos.contains(thread.photo!), "Its photo is kept")
+        let saved = try JSONDecoder().decode(Stock.self, from: JSONEncoder().encode(stock))
+        check(saved == stock, "Deleted items are saved")
+        let backup = try ArmoireBackup.read(JSONEncoder().encode(ArmoireBackup(stock: stock, photos: [thread.photo!: Data([1])])))
+        check(backup.stock == stock && backup.photos.count == 1, "And backed up")
+        check(try ArmoireBackup.read(JSONEncoder().encode(ArmoireBackup(stock: stock))).stock.deleted[0].thing.photo == nil, "A deleted item’s missing photo")
+        stock.bringBack(thread.id)
+        check(stock.pathName(sub.id) == "Sewing › Thread" && Set(stock.things) == Set(before.things) && stock.deleted.isEmpty, "Back with its categories")
+        check(stock.drawer(sub.id)?.picture == "thread", "And their pictures")
+
+        stock.delete([thread.id, clip.id], now)
+        stock.remove(sub.id, movingTo: nil)
+        stock.bringBack(clip.id)
+        check(stock.things.map(\.id) == [clip.id] && stock.deleted.count == 1, "One at a time")
+        stock.forget(now + 29 * day)
+        check(stock.deleted.count == 1, "Kept for 30 days")
+        stock.forget(now + 31 * day)
+        check(stock.deleted.isEmpty, "Then cleared")
+
+        let lines = Stock.lines("Blue thread\n\n • Buttons x12\n2x Red zip\r\n4x4 patch\nNeedles 4 ×3\n- Lace\n   ")
+        check(lines.map(\.name) == ["Blue thread", "Buttons", "Red zip", "4x4 patch", "Needles 4", "Lace"], "One on each line: \(lines)")
+        check(lines.map(\.count) == [1, 12, 2, 1, 3, 1], "How many of each: \(lines)")
+        stock.put(Thing("Crème de rose", in: other.id))
+        check(stock.named(" creme DE rose").count == 1 && stock.named("creme").isEmpty && stock.named(" ").isEmpty, "Already there")
+    }
+
+    static func useAndFinish() {
+        let calendar = Calendar.current, start = calendar.date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 20))!
+        func later(_ days: Int) -> Date { calendar.date(byAdding: .day, value: days, to: start)! }
+        var cream = Thing("Cream", in: UUID())
+        cream.count = 2
+        cream.lowAt = 1
+        cream.expires = later(300)
+        check(cream.usualDays == nil, "Nothing finished yet")
+        cream.opened = start
+        cream.finishOne(later(40))
+        check(cream.count == 1 && cream.opened == nil && cream.expires != nil && cream.usualDays == 40, "One finished")
+        cream.opened = later(40)
+        cream.finishOne(later(100))
+        check(cream.count == 0 && cream.expires == nil && cream.usualDays == 50 && cream.uses.count == 2, "The usual length")
+        cream.finishOne(later(101))
+        check(cream.usualDays == 50 && cream.uses.count == 3, "One that nobody noted opening")
+
+        // Buying more after the last one has gone starts its dates again.
+        cream.opened = start
+        cream.expires = later(10)
+        cream.bought(2)
+        check(cream.useBy == nil && cream.count == 2, "The new ones aren’t past the old one’s date")
+        cream.expires = later(10)
+        cream.bought(1)
+        check(cream.expires == later(10), "Dates stay while some is left")
+
+        cream.count = 1
+        check(cream.toBuy, "Low")
+        cream.list(false)
+        check(!cream.toBuy && cream.isLow, "Not this time")
+        cream.list(true)
+        check(cream.toBuy && !cream.wanted, "Back on")
+        cream.list(false)
+        cream.add(-1)
+        check(cream.toBuy, "Asks again when the amount changes")
+        cream.again = false
+        check(!cream.toBuy && !cream.isLow, "Never again")
+        cream.list(true)
+        check(cream.toBuy && cream.wanted, "Unless it’s asked for")
+        cream.list(false)
+        check(!cream.toBuy && !cream.wanted, "Off again")
+
+        check([0, 1, 13, 14, 50, 69, 70, 182].map(about) == ["less than a day", "1 day", "13 days", "about 2 weeks", "about 7 weeks", "about 10 weeks", "about 2 months", "about 6 months"], "Lengths in words")
+    }
+
     static func amounts() {
         check(Amount.label(1, "bottle") == "1 bottle" && Amount.label(2, "box") == "2 boxes" && Amount.label(0, "ball") == "0 balls", "Plurals")
         check(Amount.label(250, "ml") == "250 ml" && Amount.label(1.5, "") == "1.5" && Amount.label(2, "scissors") == "2 scissors", "Left alone")
@@ -133,6 +228,7 @@ import Foundation
         let old = try JSONDecoder().decode(Stock.self, from: Data(contentsOf: URL(fileURLWithPath: "Tests/Saves/1.0.0.json")))
         check(old.drawers.count == 2 && old.things.count == 2 && old.pathName(old.things[0].drawer) == "Skin care › Serums", "1.0.0 save")
         check(old.things[0].lowAt == 1 && old.things[0].count == 1.5 && old.things[1].count == 1 && old.things[1].unit == "", "1.0.0 values, and usual ones for what’s missing")
+        check(old.deleted.isEmpty && old.things[0].uses.isEmpty && old.things[0].again == nil, "Newer parts start empty")
 
         let full = try ArmoireBackup.read(JSONEncoder().encode(ArmoireBackup(stock: stock, photos: [thing.photo!: Data([1]), "../bad.jpg": Data([2])])))
         check(full.photos.count == 1 && full.stock == stock, "Backup, without a name that leads elsewhere")

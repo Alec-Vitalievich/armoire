@@ -4,7 +4,11 @@ A home stock app for iPhone. Sort skin care, makeup, hair products, sewing, knit
 
 - **Categories inside categories,** as deep as you like, with 35 hand-drawn pictures to choose from. You can rename, arrange, move and delete them.
 - **Items** with a photo, brand, shade or size, amount, unit, place and notes.
+- **Add several** at once by typing or pasting a list, one on each line.
 - **Running low:** choose a number for an item, and it goes on the shopping list when you reach it.
+- **Places:** see what’s kept on each shelf or in each box, and rename a place on everything at once.
+- **Choose items** to move, list or delete them together. Deleted items can come back for 30 days.
+- **Used up:** note when you open and finish something, see how long it usually lasts, and say whether you’d buy it again.
 - **Dates:** a use-by date, or the day you opened something and how many months it lasts.
 - **Find** searches names, brands, shades, places and categories.
 - **Backups** to a file or automatically to a folder. Everything else stays on the device.

@@ -6,6 +6,7 @@ struct AllScreen: View {
     @AppStorage("order") private var order = Order.name
     @State private var text = ""
     @State private var place: String?
+    @State private var choosing = false
     var body: some View {
         let stock = cupboard.stock, places = stock.used(\.place)
         // A place that no longer holds anything can’t stay chosen.
@@ -35,12 +36,13 @@ struct AllScreen: View {
             .buttonStyle(.plain).background(Color.paper).navigationTitle("Find").toolbarTitleDisplayMode(.inline).scrollDismissesKeyboard(.immediately)
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name, brand, shade or place")
             .toolbar {
+                if !found.isEmpty { Button("Choose items", systemImage: "checklist") { choosing = true } }
                 Menu("Sort", systemImage: "arrow.up.arrow.down") {
                     Picker("Sort items", selection: $order) { ForEach(Order.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                 }
             }
             .places()
-        }
+        }.sheet(isPresented: $choosing) { ChooseScreen(found.map(\.id)) }
     }
     private func filter(_ title: String, _ value: String?, _ here: String?) -> some View {
         let chosen = here == value
@@ -75,9 +77,9 @@ struct ShoppingScreen: View {
             .buttonStyle(.plain).background(Color.paper).navigationTitle("To buy").toolbarTitleDisplayMode(.inline)
             .toolbar {
                 if !list.isEmpty { ShareLink(item: text(list)) }
-                if let first = stock.children(nil).first {
+                if let likely = stock.likelyDrawer {
                     Button("Add something to buy", systemImage: "plus") {
-                        var thing = Thing(in: first.id)
+                        var thing = Thing(in: likely)
                         thing.count = 0
                         thing.wanted = true
                         adding = thing
@@ -97,7 +99,7 @@ struct ShoppingScreen: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(thing.name).font(.body.weight(.semibold))
                         Subtitle(thing: thing)
-                        Text(thing.count == 0 ? "None left" : "You have " + thing.amount).font(.caption).foregroundStyle(Color.muted)
+                        Text((thing.count == 0 ? "None left" : "You have " + thing.amount) + (thing.again == true ? " · You’d buy it again" : "")).font(.caption).foregroundStyle(Color.muted)
                     }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 }.contentShape(Rectangle())
             }.accessibilityElement(children: .combine)
@@ -106,9 +108,7 @@ struct ShoppingScreen: View {
             }.accessibilityLabel("Bought \(thing.name)")
         }.panel(11, radius: 20)
             .contextMenu {
-                if thing.wanted && !(thing.lowAt != nil && thing.level != .fine) {
-                    Button("Take off the list", systemImage: "minus.circle") { cupboard.stock.change(thing.id) { $0.wanted = false } }
-                }
+                Button("Take off the list", systemImage: "minus.circle") { cupboard.stock.change(thing.id) { $0.list(false) } }
             }
     }
     private func text(_ list: [Thing]) -> String {

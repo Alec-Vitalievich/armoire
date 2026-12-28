@@ -67,7 +67,7 @@ extension FlowTests {
         tap(app.buttons["Export backup"])
         savePanel()
 
-        // Delete the item. Reopening the app also deletes its photo, so only the backup has it.
+        // Delete the item for good. Reopening the app also deletes its photo, so only the backup has it.
         tap(app.buttons["Done"])
         tap(app.buttons["drawer-Skin care"])
         tap(app.buttons["thing-" + name])
@@ -75,6 +75,12 @@ extension FlowTests {
         tap(app.buttons["Delete item"])
         tap(app.alerts.buttons["Delete"])
         XCTAssertTrue(app.buttons["thing-" + name].waitForNonExistence(timeout: 6))
+        tap(app.navigationBars.buttons.firstMatch)
+        tap(app.buttons["Settings"])
+        tap(app.buttons["deleted"])
+        tap(app.buttons["Clear this list"])
+        tap(app.alerts.buttons["Clear"])
+        see(app.staticTexts["Nothing has been deleted lately."])
         app.terminate()
         launch()
         XCTAssertEqual(app.buttons["drawer-Skin care"].label, "Skin care, 4 items, 1 running low")
@@ -148,6 +154,7 @@ extension FlowTests {
         fits("Running", .footnote, .regular, in: app.staticTexts["Running low"].firstMatch)
         reach(app.buttons["Running low, 2"])
         reach(app.buttons["Use soon, 1"])
+        reach(app.buttons["spots"])
         reach(app.buttons["drawer-Knitting"])
         fits("Knitting", .headline, .semibold, in: app.buttons["drawer-Knitting"], margin: 26)
         shot("BigHome2")

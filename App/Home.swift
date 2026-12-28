@@ -8,9 +8,10 @@ struct HomeScreen: View {
     @State private var adding: Thing?
     @State private var editing: Drawer?
     @State private var arranging = false
+    @State private var several = false
     var body: some View {
         let stock = cupboard.stock, tops = stock.children(nil)
-        let low = stock.low.count, soon = stock.useSoon(cupboard.today).count
+        let spots = stock.used(\.place).count, low = stock.low.count, soon = stock.useSoon(cupboard.today).count
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -24,6 +25,17 @@ struct HomeScreen: View {
                             if low > 0 { notice(low, "Running low", "arrow.down.circle.fill", .low) }
                             if soon > 0 { notice(soon, "Use soon", "hourglass", .useSoon) }
                         }
+                    }
+                    if !stock.things.isEmpty {
+                        NavigationLink(value: Place.spots) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "mappin.and.ellipse").foregroundStyle(Color.berry)
+                                Text("Where things are").font(.subheadline.weight(.semibold))
+                                Spacer(minLength: 0)
+                                if spots > 0 { Text(counted(spots, "place")).font(.footnote).foregroundStyle(Color.muted) }
+                                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color.muted)
+                            }.panel(14, radius: 20)
+                        }.accessibilityElement(children: .combine).accessibilityIdentifier("spots")
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 280 : 150), spacing: 14)], spacing: 14) {
                         ForEach(tops) { DrawerCard(drawer: $0, editing: $editing) }
@@ -45,7 +57,10 @@ struct HomeScreen: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Add", systemImage: "plus") {
-                        if let first = tops.first { Button("New item", systemImage: "tag") { adding = Thing(in: first.id) } }
+                        if let likely = stock.likelyDrawer {
+                            Button("New item", systemImage: "tag") { adding = Thing(in: likely) }
+                            Button("Several items", systemImage: "list.bullet") { several = true }
+                        }
                         Button("New category", systemImage: "folder.badge.plus") { editing = Drawer("") }
                         if tops.count > 1 { Button("Arrange categories", systemImage: "arrow.up.arrow.down") { arranging = true } }
                     }
@@ -55,6 +70,7 @@ struct HomeScreen: View {
         }
         .sheet(isPresented: $settings) { SettingsScreen() }
         .sheet(item: $adding) { ThingEditor(thing: $0, isNew: true) }
+        .sheet(isPresented: $several) { if let likely = stock.likelyDrawer { SeveralScreen(drawer: likely) } }
         .sheet(item: $editing) { DrawerEditor(drawer: $0) }
         .sheet(isPresented: $arranging) { ArrangeScreen(parent: nil) }
     }
@@ -80,7 +96,7 @@ struct DrawerCard: View {
     @Binding var editing: Drawer?
     var small = false
     var body: some View {
-        let inside = cupboard.stock.inside(drawer.id), low = inside.filter { $0.lowAt != nil && $0.level != .fine }.count
+        let inside = cupboard.stock.inside(drawer.id), low = inside.filter(\.isLow).count
         NavigationLink(value: Place.drawer(drawer.id)) {
             VStack(spacing: small ? 6 : 10) {
                 Picture(name: drawer.picture, size: small ? 66 : 104)
