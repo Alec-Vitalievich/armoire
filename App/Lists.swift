@@ -55,15 +55,21 @@ struct AllScreen: View {
 
 struct ShoppingScreen: View {
     @Environment(Cupboard.self) private var cupboard
-    @State private var buying: Thing?
+    @Environment(\.dynamicTypeSize) private var type
     @State private var adding: Thing?
+    @State private var ticks = 0
     var body: some View {
-        let stock = cupboard.stock, list = stock.toBuy
+        let stock = cupboard.stock, list = cupboard.toBuy
+        let bought = cupboard.purchases.filter { stock.thing($0.id) != nil }
         NavigationStack {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 10) {
                     if list.isEmpty {
-                        Empty(title: "Nothing to buy", text: "Items you’re running low on appear here by themselves. You can add others too.", picture: "bag")
+                        if bought.isEmpty {
+                            Empty(title: "Nothing to buy", text: "Items you’re running low on appear here by themselves. You can add others too.", picture: "bag")
+                        } else {
+                            Empty(title: "That’s everything", text: "What you bought is in your stock.", picture: "bag")
+                        }
                     }
                     ForEach(stock.children(nil)) { top in
                         let ids = Set(stock.family(top.id).map(\.id)), things = list.filter { ids.contains($0.drawer) }
@@ -72,9 +78,20 @@ struct ShoppingScreen: View {
                             ForEach(things) { row($0) }
                         }
                     }
+                    if !bought.isEmpty {
+                        HStack {
+                            Text("Bought").font(.headline).accessibilityAddTraits(.isHeader)
+                            Spacer()
+                            Button("Clear") { withAnimation(.snappy) { cupboard.clearPurchases() } }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.berry)
+                                .padding(.vertical, 6).contentShape(Rectangle()).accessibilityLabel("Clear what I bought")
+                        }.padding(.top, 14)
+                        Text("Added to your stock. Untick one to put it back.").font(.footnote).foregroundStyle(Color.muted)
+                        ForEach(bought) { ticked($0) }
+                    }
                 }.contentWidth().padding(.vertical, 8)
             }
             .buttonStyle(.plain).background(Color.paper).navigationTitle("To buy").toolbarTitleDisplayMode(.inline)
+            .sensoryFeedback(.success, trigger: ticks)
             .toolbar {
                 if !list.isEmpty { ShareLink(item: text(list)) }
                 if let likely = stock.likelyDrawer {
@@ -88,71 +105,59 @@ struct ShoppingScreen: View {
             }
             .places()
         }
-        .sheet(item: $buying) { BoughtSheet(thing: $0) }
         .sheet(item: $adding) { ThingEditor(thing: $0, isNew: true) }
     }
     private func row(_ thing: Thing) -> some View {
-        Beside(spacing: 8) {
+        HStack(spacing: 4) {
+            Button {
+                ticks += 1
+                withAnimation(.snappy) { cupboard.tick(thing) }
+            } label: { circle(false) }.accessibilityLabel("Bought \(thing.name)")
             NavigationLink(value: Place.thing(thing.id)) {
-                Beside {
-                    ThingPicture(photo: thing.photo, drawer: thing.drawer, size: 48)
+                HStack(spacing: 12) {
+                    if !type.isAccessibilitySize { ThingPicture(photo: thing.photo, drawer: thing.drawer, size: 48) }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(thing.name).font(.body.weight(.semibold))
                         Subtitle(thing: thing)
                         Text((thing.count == 0 ? "None left" : "You have " + thing.amount) + (thing.again == true ? " · You’d buy it again" : "")).font(.caption).foregroundStyle(Color.muted)
                     }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 }.contentShape(Rectangle())
-            }.accessibilityElement(children: .combine)
-            Button { buying = thing } label: {
-                Text("Bought").font(.subheadline.bold()).foregroundStyle(Color.berry).padding(.horizontal, 14).frame(minHeight: 38).background(Color.petal, in: Capsule())
-            }.accessibilityLabel("Bought \(thing.name)")
+            }.accessibilityElement(children: .combine).accessibilityIdentifier("buy-" + thing.name)
         }.panel(11, radius: 20)
             .contextMenu {
                 Button("Take off the list", systemImage: "minus.circle") { cupboard.stock.change(thing.id) { $0.list(false) } }
             }
     }
+    /// Ticked. The number is how many were bought, which is a guess until it’s changed.
+    private func ticked(_ purchase: Purchase) -> some View {
+        let name = purchase.before.name, unit = purchase.before.unit
+        return Beside(spacing: 4) {
+            HStack(spacing: 4) {
+                Button { withAnimation(.snappy) { cupboard.untick(purchase) } } label: { circle(true) }.accessibilityLabel("Put \(name) back on the list")
+                Text(name).strikethrough(color: Color.muted).foregroundStyle(Color.muted).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 2) {
+                step("minus", "Bought fewer \(name)") { cupboard.change(purchase, by: -1) }.disabled(purchase.number < 2).opacity(purchase.number < 2 ? 0.35 : 1)
+                VStack(spacing: 0) {
+                    Text(Amount.number(purchase.number)).font(.system(.body, design: .rounded, weight: .bold)).contentTransition(.numericText())
+                    if !unit.isEmpty { Text(Amount.name(unit, purchase.number)).font(.caption2).foregroundStyle(Color.muted).lineLimit(1).minimumScaleFactor(0.7) }
+                }.frame(width: type.isAccessibilitySize ? 190 : 44)
+                    .accessibilityElement(children: .ignore).accessibilityLabel(Amount.label(purchase.number, unit)).accessibilityIdentifier("bought-" + name)
+                step("plus", "Bought more \(name)") { cupboard.change(purchase, by: 1) }
+            }
+        }.panel(11, radius: 20)
+    }
+    private func circle(_ on: Bool) -> some View {
+        Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 27)).foregroundStyle(Color.berry)
+            .frame(width: 44, height: 48).contentShape(Rectangle())
+    }
+    private func step(_ symbol: String, _ label: String, _ work: @escaping () -> Void) -> some View {
+        Button { withAnimation(.snappy) { work() } } label: {
+            Image(systemName: symbol).font(.system(size: 13, weight: .bold)).foregroundStyle(Color.berry)
+                .frame(width: 30, height: 30).background(Color.petal, in: Circle()).padding(5).contentShape(Rectangle())
+        }.accessibilityLabel(label)
+    }
     private func text(_ list: [Thing]) -> String {
         list.map { "• " + $0.name + ($0.subtitle.isEmpty ? "" : " (" + $0.subtitle + ")") }.joined(separator: "\n")
-    }
-}
-
-struct BoughtSheet: View {
-    @Environment(Cupboard.self) private var cupboard
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var type
-    let thing: Thing
-    @State private var number: Double
-    init(thing: Thing) {
-        self.thing = thing
-        _number = State(initialValue: thing.suggested)
-    }
-    var body: some View {
-        // The accessibility text sizes need the whole page, and may need to scroll.
-        Group {
-            if type.isAccessibilitySize { ScrollView { page.padding(.top, 20) } } else { page }
-        }.presentationDetents(type.isAccessibilitySize ? [.large] : [.height(320), .medium]).presentationDragIndicator(.visible).sheetTheme()
-    }
-    private var page: some View {
-        VStack(spacing: 20) {
-            Text("How many did you buy?").display(22)
-            Text(thing.name).foregroundStyle(Color.muted)
-            HStack(spacing: 22) {
-                button("minus", "Fewer") { number = max(1, number - 1) }.disabled(number <= 1).opacity(number <= 1 ? 0.35 : 1)
-                VStack(spacing: 0) {
-                    Text(Amount.number(number)).font(.system(.largeTitle, design: .rounded, weight: .bold))
-                    if !thing.unit.isEmpty { Text(Amount.name(thing.unit, number)).font(.subheadline).foregroundStyle(Color.muted) }
-                }.frame(width: type.isAccessibilitySize ? 180 : 100)
-                button("plus", "More") { number += 1 }
-            }
-            Button {
-                cupboard.stock.change(thing.id) { $0.bought(number) }
-                dismiss()
-            } label: { Text("Add to my stock").capsuleButton() }
-        }.buttonStyle(.plain).multilineTextAlignment(.center).padding(24).frame(maxWidth: .infinity)
-    }
-    private func button(_ symbol: String, _ label: String, _ work: @escaping () -> Void) -> some View {
-        Button(action: work) {
-            Image(systemName: symbol).font(.title3.bold()).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(Color.berry).frame(width: 52, height: 52).background(Color.petal, in: Circle())
-        }.accessibilityLabel(label)
     }
 }

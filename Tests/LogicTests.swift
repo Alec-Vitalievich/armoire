@@ -8,6 +8,7 @@ import Foundation
         items()
         try tidying()
         useAndFinish()
+        remindersAndTicks()
         amounts()
         try saves()
         colours()
@@ -205,6 +206,59 @@ import Foundation
         check(!cream.toBuy && !cream.wanted, "Off again")
 
         check([0, 1, 13, 14, 50, 69, 70, 182].map(about) == ["less than a day", "1 day", "13 days", "about 2 weeks", "about 7 weeks", "about 10 weeks", "about 2 months", "about 6 months"], "Lengths in words")
+    }
+
+    static func remindersAndTicks() {
+        var calendar = Calendar.current
+        calendar.timeZone = .current
+        func day(_ month: Int, _ day: Int, _ hour: Int = 9) -> Date { calendar.date(from: DateComponents(year: 2027, month: month, day: day, hour: hour))! }
+        let drawer = Drawer("Skin care")
+        var stock = Stock(drawers: [drawer])
+        func add(_ name: String, _ date: Date?, _ count: Double = 1) {
+            var thing = Thing(name, in: drawer.id)
+            thing.expires = date
+            thing.count = count
+            stock.put(thing)
+        }
+        add("Serum", day(3, 20))
+        add("Balm", day(3, 20, 23))
+        add("Gone", day(3, 20), 0)
+        add("Pads", nil)
+        var plan = stock.reminders(daysBefore: 7, minutes: 630, now: day(3, 1))
+        check(plan.map(\.date) == [day(3, 13, 10) + 1800, day(3, 20, 10) + 1800] && plan.map(\.last) == [false, true], "Ahead and on the day: \(plan)")
+        check(plan[0].title == "2 things to use soon" && plan[0].body == "Balm, Serum" && plan[1].title == "2 things to use today", "One for each day: \(plan)")
+        plan = stock.reminders(daysBefore: 7, minutes: 630, now: day(3, 15))
+        check(plan.count == 1 && plan[0].last, "Only what’s still to come")
+        check(stock.reminders(daysBefore: 7, minutes: 630, now: day(3, 20, 11)).isEmpty, "Nothing after the day")
+        add("Toner", day(3, 27))
+        plan = stock.reminders(daysBefore: 7, minutes: 630, now: day(3, 1))
+        check(plan.count == 4 && Set(plan.map(\.id)).count == 4, "Two kinds on one day stay apart")
+        check(plan.contains { $0.title == "Use Toner soon" } && plan.last?.title == "Use Toner today", "One by name")
+        add("Mist", day(3, 20))
+        add("Oil", day(3, 20))
+        add("Mask", day(3, 20))
+        check(stock.reminders(daysBefore: 7, minutes: 0, now: day(3, 1))[0].body == "Balm, Mask, Mist and 2 more", "A long list is cut short")
+        for n in 1...60 { add("Item \(n)", calendar.date(byAdding: .day, value: n, to: day(4, 1))) }
+        plan = stock.reminders(daysBefore: 3, minutes: 600, now: day(3, 1))
+        check(plan.count == 50 && plan == plan.sorted { $0.date < $1.date || ($0.date == $1.date && $0.id < $1.id) }, "The nearest ones, within the phone’s limit")
+
+        // Ticking something off, and changing your mind.
+        var cream = Thing("Cream", in: drawer.id)
+        cream.count = 0
+        cream.lowAt = 1
+        cream.expires = day(1, 5)
+        let before = cream, number = cream.suggested
+        cream.bought(number)
+        check(cream.count == 2 && !cream.toBuy && cream.expires == nil, "Ticked")
+        cream.notes = "New label"
+        cream.unbought(number, before)
+        check(cream.count == 0 && cream.toBuy && cream.expires == day(1, 5) && cream.notes == "New label", "Unticked, and later notes stay")
+        cream.lowAt = nil
+        cream.wanted = true
+        let wanted = cream
+        cream.bought(1)
+        cream.unbought(1, wanted)
+        check(cream.wanted && cream.count == 0, "Back on the list by hand")
     }
 
     static func amounts() {

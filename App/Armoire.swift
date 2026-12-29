@@ -10,6 +10,15 @@ enum Page: Hashable { case home, all, shopping }
     var today = Date.now
     var page = Page.home
     var errorText: String?
+    /// A page that Home should open, such as after tapping a reminder.
+    var opening: Place?
+    /// Ticked off the shopping list lately. The amounts are in the stock already.
+    private(set) var purchases: [Purchase] = []
+    /// Still to buy, without what has just been ticked.
+    var toBuy: [Thing] {
+        let ticked = Set(purchases.map(\.id))
+        return stock.toBuy.filter { !ticked.contains($0.id) }
+    }
     let file: URL
     let photos: PhotoBox
     private var writable = true
@@ -26,6 +35,10 @@ enum Page: Hashable { case home, all, shopping }
         let folder = URL.applicationSupportDirectory
         file = folder.appending(path: name + ".json")
         photos = PhotoBox(folder: folder.appending(path: name + " photos", directoryHint: .isDirectory))
+        Reminders.shared.listen { [weak self] in
+            self?.page = .home
+            self?.opening = .useSoon
+        }
         AutoBackup.shared.use(.init(title: "Armoire backup") { [weak self] in
             guard let self, self.writable else { throw CocoaError(.fileReadCorruptFile) }
             return self.backup()
@@ -36,10 +49,14 @@ enum Page: Hashable { case home, all, shopping }
             if testing && CommandLine.arguments.contains("-Fresh") {
                 UserDefaults.standard.removeObject(forKey: Appearance.setting)
                 UserDefaults.standard.removeObject(forKey: "order")
+                for key in [Reminders.on, Reminders.days, Reminders.minutes] { UserDefaults.standard.removeObject(forKey: key) }
                 LookStore.shared.look = AppLook()
                 stock = .starter
                 persist()
-                if CommandLine.arguments.contains("-Sample") { stock = Self.sample }
+                if CommandLine.arguments.contains("-Sample") {
+                    stock = Self.sample
+                    persist()
+                }
                 return
             }
             #endif
@@ -59,6 +76,23 @@ enum Page: Hashable { case home, all, shopping }
             errorText = "Couldn’t read your saved items. Saving is turned off to protect the file. If you have a backup, import it in Settings. \(error.localizedDescription)"
         }
     }
+
+    func tick(_ thing: Thing) {
+        let number = thing.suggested
+        purchases.append(Purchase(before: thing, number: number))
+        stock.change(thing.id) { $0.bought(number) }
+    }
+    func untick(_ purchase: Purchase) {
+        purchases.removeAll { $0.id == purchase.id }
+        stock.change(purchase.id) { $0.unbought(purchase.number, purchase.before) }
+    }
+    /// Bought more or fewer than suggested.
+    func change(_ purchase: Purchase, by change: Double) {
+        guard let i = purchases.firstIndex(where: { $0.id == purchase.id }), purchases[i].number + change >= 1 else { return }
+        purchases[i].number += change
+        stock.change(purchase.id) { $0.add(change) }
+    }
+    func clearPurchases() { purchases = [] }
 
     private func persist() {
         guard writable else { return }
@@ -92,6 +126,7 @@ enum Page: Hashable { case home, all, shopping }
             writable = true
         }
         stock = backup.stock
+        purchases = []
         persist()
     }
 
@@ -133,6 +168,7 @@ enum Page: Hashable { case home, all, shopping }
     var body: some Scene {
         WindowGroup {
             Dressed(appearance: appearance) { Root() }
+                .modifier(KeepReminders())
                 .environment(cupboard)
                 .modifier(AutoBackups(worthKeeping: cupboard.worthBackingUp))
         }
@@ -148,14 +184,17 @@ struct Root: View {
             HomeScreen().tabItem { Label("Home", systemImage: "cabinet") }.tag(Page.home)
             AllScreen().tabItem { Label("Find", systemImage: "magnifyingglass") }.tag(Page.all)
             ShoppingScreen().tabItem { Label("To buy", systemImage: "basket") }.tag(Page.shopping)
-                .badge(cupboard.stock.toBuy.count)
+                .badge(cupboard.toBuy.count)
         }
         .foregroundStyle(Color.ink)
         .alert("Storage", isPresented: Binding(get: { cupboard.errorText != nil }, set: { if !$0 { cupboard.errorText = nil } })) {
             Button("OK") {}
         } message: { Text(cupboard.errorText ?? "") }
         .onChange(of: phase) { _, new in if new == .active { cupboard.today = .now } }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in cupboard.today = .now }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            cupboard.today = .now
+            cupboard.clearPurchases()
+        }
     }
 }
 

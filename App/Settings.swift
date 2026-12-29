@@ -28,6 +28,10 @@ struct SettingsScreen: View {
                     }.accessibilityIdentifier("appearancePicker").recoloured()
                     NavigationLink("Colours and fonts") { LookScreen() }.accessibilityIdentifier("lookSettings")
                 }.warmRows(scheme)
+                Section("Reminders") {
+                    ReminderRows()
+                    Text("Armoire goes by each item’s use-by date, or how long it lasts after opening. It reminds you ahead of time and again on the day.").font(.footnote).foregroundStyle(Color.muted)
+                }.warmRows(scheme)
                 Section("Your data") {
                     Text("Your items and photos stay on this device. To move them to another one, export a backup and import it there.").font(.subheadline)
                     Button("Export backup", systemImage: "square.and.arrow.up") {

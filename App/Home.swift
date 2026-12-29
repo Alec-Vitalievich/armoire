@@ -69,6 +69,11 @@ struct HomeScreen: View {
             }
             .places()
         }
+        .onChange(of: cupboard.opening, initial: true) { _, place in
+            guard let place else { return }
+            path = [place]
+            cupboard.opening = nil
+        }
         .sheet(isPresented: $settings) { SettingsScreen() }
         .sheet(item: $adding) { ThingEditor(thing: $0, isNew: true) }
         .sheet(isPresented: $several) { if let likely = stock.likelyDrawer { SeveralScreen(drawer: likely) } }
