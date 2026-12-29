@@ -14,6 +14,16 @@
       "localizedDescription": "Sort skin care, makeup, hair products, sewing, knitting or anything else into categories and subcategories. See what you have, where it is and what’s running out, with a shopping list that fills itself.",
       "versions": [
         {
+          "version": "1.2.0",
+          "buildVersion": "3",
+          "size": 6855475,
+          "sha256": "08e77a6e1792ad8ac7d70c3c66b694557c780ecbb4ab98e9bc66a0337a92c156",
+          "minOSVersion": "17.0",
+          "downloadURL": "https://github.com/Alec-Vitalievich/armoire/releases/download/v1.2.0/Armoire.ipa",
+          "date": "2026-12-29T18:15:43Z",
+          "localizedDescription": "Reminders before things expire, and a shopping list that ticks off in one tap"
+        },
+        {
           "version": "1.1.0",
           "buildVersion": "2",
           "size": 6796544,
