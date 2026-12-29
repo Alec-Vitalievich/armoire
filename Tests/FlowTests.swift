@@ -315,7 +315,7 @@ import XCTest
         XCUIDevice.shared.press(.home)
         let banner = phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Vitamin C drops'")).firstMatch
         XCTAssertTrue(banner.waitForExistence(timeout: 40), "No reminder came")
-        shot("ReminderArrived")
+        // Straight away, because it only stays for a few seconds.
         banner.tap()
         XCTAssertTrue(app.navigationBars["Use soon"].waitForExistence(timeout: 15), "The reminder opened another page")
         see(count("Vitamin C drops"))
