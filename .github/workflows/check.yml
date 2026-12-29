@@ -10,7 +10,8 @@ on:
         description: Tests for the small iPhone SE, written the same way.
         default: testSeveralAndPlaces testFinishAndSkip
 permissions:
-  contents: read
+  # To leave the screenshots on their own branch.
+  contents: write
 concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
@@ -59,9 +60,29 @@ jobs:
         env:
           TESTS: ${{ inputs.small }}
         run: bash "$RUNNER_TEMP/try.sh" 'iPhone SE (3rd generation)' small "$TESTS"
-      - uses: actions/upload-artifact@v4
+      - name: Leave the screenshots on the check-screens branch
         if: ${{ !cancelled() }}
-        with:
-          name: screens
-          path: ${{ runner.temp }}/screens
-          retention-days: 7
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          python3 - "$RUNNER_TEMP/screens" "$RUNNER_TEMP/pictures" <<'END'
+          import json, pathlib, subprocess, sys
+          source, target = map(pathlib.Path, sys.argv[1:])
+          for manifest in source.glob("*/manifest.json"):
+              folder = target / manifest.parent.name
+              folder.mkdir(parents=True, exist_ok=True)
+              for test in json.loads(manifest.read_text()):
+                  for picture in test["attachments"]:
+                      file = manifest.parent / picture["exportedFileName"]
+                      if file.suffix != ".png": continue
+                      name = picture["suggestedHumanReadableName"].split("_")[0]
+                      subprocess.run(["sips", "-Z", "1100", "-s", "format", "jpeg", str(file), "--out", str(folder / (name + ".jpg"))], check=True, stdout=subprocess.DEVNULL)
+          END
+          mkdir -p "$RUNNER_TEMP/pictures"
+          cd "$RUNNER_TEMP/pictures"
+          git init -q
+          git checkout -q -b check-screens
+          git add -A
+          git -c user.name=github-actions -c user.email=github-actions@github.com commit -q --allow-empty -m "Screenshots from the last check"
+          git push -q --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" check-screens
