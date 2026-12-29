@@ -16,7 +16,7 @@ permissions:
   # To leave the screenshots on their own branch.
   contents: write
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ github.ref }}-${{ inputs.mac }}
   cancel-in-progress: true
 jobs:
   build:
