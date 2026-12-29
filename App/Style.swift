@@ -172,6 +172,24 @@ struct Empty: View {
     }
 }
 
+/// A box for more than one line. In a text field, Return would close the keyboard instead of starting a new line.
+struct Lines: View {
+    let prompt: String
+    @Binding var text: String
+    let lines: ClosedRange<Int>
+    init(_ prompt: String, text: Binding<String>, lines: ClosedRange<Int>) {
+        self.prompt = prompt
+        _text = text
+        self.lines = lines
+    }
+    var body: some View {
+        // The words underneath give the box its height. A space keeps a new, empty line from being left out.
+        Text(text.isEmpty ? prompt : text + " ").foregroundStyle(Color.muted.opacity(text.isEmpty ? 0.75 : 0)).lineLimit(lines)
+            .frame(maxWidth: .infinity, alignment: .topLeading).padding(.vertical, 8).accessibilityHidden(true)
+            .overlay { TextEditor(text: $text).scrollContentBackground(.hidden).padding(.horizontal, -5).accessibilityLabel(prompt) }
+    }
+}
+
 /// Side by side, or one above the other at the accessibility text sizes, where words need the whole width.
 struct Beside<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var type

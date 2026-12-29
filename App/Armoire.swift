@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Place: Hashable {
-    case drawer(UUID), thing(UUID), low, useSoon
+    case drawer(UUID), thing(UUID), low, useSoon, spots, spot(String)
 }
 enum Page: Hashable { case home, all, shopping }
 
@@ -46,8 +46,11 @@ enum Page: Hashable { case home, all, shopping }
             if FileManager.default.fileExists(atPath: file.path) {
                 var saved = try JSONDecoder().decode(Stock.self, from: Data(contentsOf: file))
                 saved.repair()
+                let before = saved
+                saved.forget()
                 stock = saved
-                photos.tidy(keeping: Set(stock.things.compactMap(\.photo)))
+                if saved != before { persist() }
+                photos.tidy(keeping: stock.photos)
             } else {
                 stock = .starter
             }
@@ -70,7 +73,7 @@ enum Page: Hashable { case home, all, shopping }
         let stock = stock, folder = photos.folder
         return {
             var backup = ArmoireBackup(stock: stock)
-            for name in stock.things.compactMap(\.photo) {
+            for name in stock.photos {
                 backup.photos[name] = try? Data(contentsOf: folder.appending(path: name))
             }
             let encoder = JSONEncoder()
@@ -165,6 +168,8 @@ extension View {
             case .thing(let id): ThingScreen(id: id)
             case .low: ListScreen(title: "Running low", soon: false)
             case .useSoon: ListScreen(title: "Use soon", soon: true)
+            case .spots: SpotsScreen()
+            case .spot(let name): SpotScreen(name: name)
             }
         }
     }

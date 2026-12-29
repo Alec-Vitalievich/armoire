@@ -35,7 +35,7 @@ struct ThingChips: View {
     @Environment(Cupboard.self) private var cupboard
     let thing: Thing
     var body: some View {
-        if thing.lowAt != nil && thing.level != .fine {
+        if thing.isLow {
             Chip(text: thing.level == .out ? "All gone" : "Running low", symbol: "arrow.down.circle.fill")
         }
         if thing.useSoon(cupboard.today), let days = thing.daysLeft(cupboard.today) {
@@ -75,6 +75,7 @@ struct ThingScreen: View {
     @State private var editing: Thing?
     @State private var copying: Thing?
     @State private var deleting = false
+    @State private var asking = false
     var body: some View {
         if let thing = cupboard.stock.thing(id) { page(thing) } else { Color.paper.ignoresSafeArea() }
     }
@@ -123,7 +124,13 @@ struct ThingScreen: View {
                     copy.id = UUID()
                     copy.added = .now
                     copy.opened = nil
+                    copy.uses = []
+                    copy.again = nil
                     copying = copy
+                }
+                if thing.count > 0 {
+                    if thing.opened == nil { Button("Opened one today", systemImage: "seal") { open() } }
+                    if thing.opened == nil { Button("Used one up", systemImage: "checkmark.seal") { finish(thing) } }
                 }
                 Button("Delete item", systemImage: "trash", role: .destructive) { deleting = true }
             }
@@ -132,25 +139,35 @@ struct ThingScreen: View {
         .sheet(item: $copying) { ThingEditor(thing: $0, isNew: true) }
         .alert("Delete “\(thing.name)”?", isPresented: $deleting) {
             Button("Delete", role: .destructive) {
-                cupboard.stock.things.removeAll { $0.id == id }
+                cupboard.stock.delete([id])
                 dismiss()
             }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("This can’t be undone. If you’ve only run out, you can leave it here at 0.") }
+        } message: { Text("You can bring it back from Settings for \(Deleted.days) days. If you’ve only run out, you can leave it here at 0.") }
+        .alert("Would you buy it again?", isPresented: $asking) {
+            Button("Yes") { cupboard.stock.change(id) { $0.again = true } }
+            Button("No") { cupboard.stock.change(id) { $0.again = false } }
+            Button("Not sure", role: .cancel) {}
+        } message: { Text("If you say no, it won’t go on your shopping list by itself.") }
     }
     @ViewBuilder private func actions(_ thing: Thing) -> some View {
-        if thing.toBuy && thing.lowAt != nil && thing.level != .fine {
-            // It’s there because it ran low, so only buying some takes it off.
-            Label("On your shopping list", systemImage: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Color.berry)
-                .frame(minHeight: 46).accessibilityIdentifier("listed")
-        } else {
-            Button { cupboard.stock.change(id) { $0.wanted.toggle() } } label: {
-                Label(thing.wanted ? "Take off shopping list" : "Add to shopping list", systemImage: thing.wanted ? "minus" : "basket").capsuleButton(solid: !thing.wanted)
-            }.accessibilityIdentifier("wanted")
+        let listed = thing.toBuy
+        Button { cupboard.stock.change(id) { $0.list(!listed) } } label: {
+            Label(listed ? "Take off shopping list" : "Add to shopping list", systemImage: listed ? "minus" : "basket").capsuleButton(solid: !listed)
+        }.accessibilityIdentifier("wanted")
+        if thing.count > 0 {
+            if thing.opened != nil {
+                Button { finish(thing) } label: { Label("Finished this one", systemImage: "checkmark.seal").capsuleButton(solid: false) }.accessibilityIdentifier("finish")
+            } else if thing.lasts != nil || !thing.uses.isEmpty {
+                // Only for things that are opened and used up. Yarn and needles have it in the menu.
+                Button { open() } label: { Label("Opened one today", systemImage: "seal").capsuleButton(solid: false) }.accessibilityIdentifier("open")
+            }
         }
-        if thing.opened != nil && thing.count > 0 {
-            Button { cupboard.stock.change(id) { $0.finishOne() } } label: { Label("Finished this one", systemImage: "checkmark.seal").capsuleButton(solid: false) }
-        }
+    }
+    private func open() { cupboard.stock.change(id) { $0.opened = .now } }
+    private func finish(_ thing: Thing) {
+        cupboard.stock.change(id) { $0.finishOne() }
+        asking = thing.again == nil
     }
     private func facts(_ thing: Thing) -> [(String, String)] {
         var facts: [(String, String)] = []
@@ -159,6 +176,9 @@ struct ThingScreen: View {
         if let low = thing.lowAt { facts.append(("Running low at", low == 0 ? "None left" : Amount.label(low, thing.unit))) }
         if let opened = thing.opened { facts.append(("Opened", day(opened))) }
         if let useBy = thing.useBy { facts.append(("Use by", day(useBy))) }
+        if let last = thing.uses.map(\.finished).max() { facts.append(("Used up", "\(thing.uses.count), last on " + day(last))) }
+        if let days = thing.usualDays { facts.append(("Usually lasts", about(days: days))) }
+        if let again = thing.again { facts.append(("Buy again", again ? "Yes" : "No")) }
         return facts
     }
 }
@@ -208,6 +228,9 @@ struct ThingEditor: View {
                     Section {
                         photoRow.id("top")
                         TextField("Name", text: $thing.name).focused($naming).accessibilityIdentifier("thingName")
+                        if isNew, let same = cupboard.stock.named(thing.name).first {
+                            Text("You already have this in \(cupboard.stock.pathName(same.drawer)): \(same.amount).").font(.footnote).foregroundStyle(Color.berry).accessibilityIdentifier("sameName")
+                        }
                         TextField("Brand", text: $thing.brand).accessibilityIdentifier("thingBrand")
                         TextField("Size, shade or colour", text: $thing.detail)
                         NavigationLink {
@@ -241,8 +264,15 @@ struct ThingEditor: View {
                     } header: { Text("Dates") } footer: {
                         Text("Skin care and makeup often show a little open jar with a number, such as 12M. That’s how many months it lasts after opening.")
                     }.warmRows(scheme)
+                    Section {
+                        Picker("Buy it again?", selection: $thing.again) {
+                            Text("Not sure").tag(Bool?.none)
+                            Text("Yes").tag(Bool?.some(true))
+                            Text("No").tag(Bool?.some(false))
+                        }
+                    } footer: { Text("If you choose No, it won’t go on your shopping list by itself.") }.warmRows(scheme)
                     Section("Notes") {
-                        TextField("Anything to remember", text: $thing.notes, axis: .vertical).lineLimit(3...8)
+                        Lines("Anything to remember", text: $thing.notes, lines: 3...8)
                     }.warmRows(scheme)
                     if isNew {
                         Section {

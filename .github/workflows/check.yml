@@ -2,34 +2,90 @@ name: Check changes
 # Runs only when started by hand from the Actions tab.
 on:
   workflow_dispatch:
+    inputs:
+      tests:
+        description: Tests for iPhone 17, with spaces between them. Empty runs them all, and “none” runs none.
+        default: ''
+      small:
+        description: Tests for the small iPhone SE, written the same way.
+        default: testSeveralAndPlaces testFinishAndSkip
+      mac:
+        description: The kind of GitHub Mac. When macos-26 has a long queue, macos-26-intel is slower but often free.
+        default: macos-26
 permissions:
-  contents: read
+  # To leave the screenshots on their own branch.
+  contents: write
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ github.ref }}-${{ inputs.mac }}
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-26
-    timeout-minutes: 45
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Test and build unsigned IPA
+      - name: Run the core checks
         run: |
           set -eo pipefail
-          export DEVELOPER_DIR="$(find /Applications -maxdepth 1 -name 'Xcode_[0-9]*.app' | grep -E '/Xcode_[0-9.]+[.]app$' | sort -V | tail -1)/Contents/Developer"
-          xcodebuild -version
+          echo "DEVELOPER_DIR=$(find /Applications -maxdepth 1 -name 'Xcode_[0-9]*.app' | grep -E '/Xcode_[0-9.]+[.]app$' | sort -V | tail -1)/Contents/Developer" >> "$GITHUB_ENV"
           swiftc App/AppLook.swift App/BackupLog.swift App/Domain.swift Tests/BackupTests.swift Tests/LogicTests.swift -o "$RUNNER_TEMP/checks"
           "$RUNNER_TEMP/checks"
-          python3 release.py build
-      - name: Use the app in an iPhone simulator
+      - name: Build for the simulator
+        id: build
         run: |
           set -eo pipefail
-          device="$(xcrun simctl list devices available | grep -E '^ +iPhone' | tail -1 | grep -oE '[0-9A-F-]{36}')"
-          xcodebuild test -project Armoire.xcodeproj -scheme Armoire -destination "id=$device" CODE_SIGNING_ALLOWED=NO -resultBundlePath "$RUNNER_TEMP/screens.xcresult" | grep -E 'error:|Test Case|Executed|\*\*'
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: screens
-          path: ${{ runner.temp }}/screens.xcresult
+          xcodebuild -version
+          xcodebuild build-for-testing -project Armoire.xcodeproj -scheme Armoire -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO | grep -E 'error:|warning:|\*\*'
+          cat > "$RUNNER_TEMP/try.sh" <<'END'
+          # A phone, a name for the results, then the tests.
+          set -eo pipefail
+          phone="$1" name="$2" tests="$3"
+          [ "$tests" = none ] && exit 0
+          runtime="$(xcrun simctl list runtimes available | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+' | sort -V | tail -1)"
+          device="$(xcrun simctl create "Armoire $name" "$phone" "$runtime")"
+          only=()
+          for test in $tests; do only+=("-only-testing:FlowTests/FlowTests/$test"); done
+          code=0
+          xcodebuild test-without-building -project Armoire.xcodeproj -scheme Armoire -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/build" ${only[@]+"${only[@]}"} -resultBundlePath "$RUNNER_TEMP/$name.xcresult" | grep -E 'error:|Test Case|Executed|\*\*' || code=$?
+          xcrun simctl shutdown "$device" || true
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$name.xcresult" --output-path "$RUNNER_TEMP/screens/$name"
+          exit $code
+          END
+          mkdir -p "$RUNNER_TEMP/screens"
+      - name: Use the app on an iPhone 17
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: bash "$RUNNER_TEMP/try.sh" 'iPhone 17' large "$TESTS"
+      - name: Use the app on an iPhone SE
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          TESTS: ${{ inputs.small }}
+        run: bash "$RUNNER_TEMP/try.sh" 'iPhone SE (3rd generation)' small "$TESTS"
+      - name: Leave the screenshots on the check-screens branch
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          python3 - "$RUNNER_TEMP/screens" "$RUNNER_TEMP/pictures" <<'END'
+          import json, pathlib, subprocess, sys
+          source, target = map(pathlib.Path, sys.argv[1:])
+          for manifest in source.glob("*/manifest.json"):
+              folder = target / manifest.parent.name
+              folder.mkdir(parents=True, exist_ok=True)
+              for test in json.loads(manifest.read_text()):
+                  for picture in test["attachments"]:
+                      file = manifest.parent / picture["exportedFileName"]
+                      if file.suffix != ".png": continue
+                      name = picture["suggestedHumanReadableName"].split("_")[0]
+                      subprocess.run(["sips", "-Z", "1100", "-s", "format", "jpeg", str(file), "--out", str(folder / (name + ".jpg"))], check=True, stdout=subprocess.DEVNULL)
+          END
+          mkdir -p "$RUNNER_TEMP/pictures"
+          cd "$RUNNER_TEMP/pictures"
+          git init -q
+          git checkout -q -b check-screens
+          git add -A
+          git -c user.name=github-actions -c user.email=github-actions@github.com commit -q --allow-empty -m "Screenshots from the last check"
+          git push -q --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" check-screens

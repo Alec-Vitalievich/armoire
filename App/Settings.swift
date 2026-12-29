@@ -38,6 +38,9 @@ struct SettingsScreen: View {
                     }
                     Button("Import backup", systemImage: "square.and.arrow.down") { opening = true }
                 }.warmRows(scheme)
+                Section {
+                    NavigationLink { DeletedScreen() } label: { LabeledContent("Recently deleted", value: "\(cupboard.stock.deleted.count)") }.accessibilityIdentifier("deleted")
+                }.warmRows(scheme)
                 Section("Automatic backups") {
                     AutoBackupRows()
                     Text("Pick a folder once, such as one in iCloud Drive. A copy with your photos is saved there when you leave Armoire, and the last 7 days are kept. Anyone who can open that folder can read them.").font(.footnote).foregroundStyle(Color.muted)

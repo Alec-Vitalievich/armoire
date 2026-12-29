@@ -25,6 +25,11 @@ struct Drawer: Codable, Identifiable, Hashable {
 /// Something kept in a category.
 struct Thing: Codable, Identifiable, Hashable {
     enum Level { case fine, low, out }
+    /// One that was used up.
+    struct Use: Codable, Hashable {
+        var opened: Date?
+        var finished: Date
+    }
 
     var id = UUID()
     var name = ""
@@ -47,6 +52,12 @@ struct Thing: Codable, Identifiable, Hashable {
     var lasts: Int?
     var expires: Date?
     var added = Date.now
+    /// The ones used up so far.
+    var uses: [Use] = []
+    /// Whether to buy it again. Nothing means not sure.
+    var again: Bool?
+    /// Taken off the shopping list while there were this many. It comes back when the amount changes.
+    var skippedAt: Double?
 
     init(_ name: String = "", in drawer: UUID) {
         self.name = name
@@ -72,6 +83,9 @@ struct Thing: Codable, Identifiable, Hashable {
         lasts = try box.decodeIfPresent(Int.self, forKey: .lasts)
         expires = try box.decodeIfPresent(Date.self, forKey: .expires)
         added = try box.decodeIfPresent(Date.self, forKey: .added) ?? .distantPast
+        uses = try box.decodeIfPresent([Use].self, forKey: .uses) ?? []
+        again = try box.decodeIfPresent(Bool.self, forKey: .again)
+        skippedAt = try box.decodeIfPresent(Double.self, forKey: .skippedAt)
     }
 
     var level: Level {
@@ -79,8 +93,10 @@ struct Thing: Codable, Identifiable, Hashable {
         if let lowAt, count <= lowAt { return .low }
         return .fine
     }
+    /// At or under the number chosen for it. Something you won’t buy again doesn’t ask for more.
+    var isLow: Bool { lowAt != nil && level != .fine && again != false }
     /// It ran low, or was put on the list by hand.
-    var toBuy: Bool { wanted || (lowAt != nil && level != .fine) }
+    var toBuy: Bool { wanted || (isLow && skippedAt != count) }
     /// The earlier of the printed date and the date it goes off after opening.
     var useBy: Date? {
         var dates: [Date] = []
@@ -101,15 +117,40 @@ struct Thing: Codable, Identifiable, Hashable {
     var amount: String { Amount.label(count, unit) }
     var subtitle: String { [brand, detail].filter { !$0.isEmpty }.joined(separator: " · ") }
 
-    mutating func add(_ change: Double) { count = max(0, count + change) }
+    mutating func add(_ change: Double) {
+        count = max(0, count + change)
+        skippedAt = nil
+    }
     /// The open one is used up. The next one isn’t open yet.
-    mutating func finishOne() {
+    mutating func finishOne(_ now: Date = .now) {
+        uses.append(Use(opened: opened, finished: now))
         add(-1)
         opened = nil
+        if count == 0 { expires = nil }
     }
     mutating func bought(_ number: Double) {
+        if count == 0 {
+            // The dates were for the old one.
+            opened = nil
+            expires = nil
+        }
         add(number)
         wanted = false
+    }
+    /// Puts it on the shopping list or takes it off, even if it ran low.
+    mutating func list(_ on: Bool) {
+        skippedAt = nil
+        if !on { wanted = false }
+        if on && !toBuy { wanted = true }
+        if !on && toBuy { skippedAt = count }
+    }
+    /// The usual number of days from opening one to finishing it.
+    var usualDays: Int? {
+        let calendar = Calendar.current
+        let days = uses.compactMap { use in
+            use.opened.flatMap { calendar.dateComponents([.day], from: calendar.startOfDay(for: $0), to: calendar.startOfDay(for: use.finished)).day }
+        }.filter { $0 >= 0 }
+        return days.isEmpty ? nil : Int((Double(days.reduce(0, +)) / Double(days.count)).rounded())
     }
     /// How many to suggest buying: enough to stop running low.
     var suggested: Double {
@@ -144,11 +185,41 @@ func counted(_ number: Int, _ word: String, _ words: String? = nil) -> String {
     "\(number) " + (number == 1 ? word : words ?? word + "s")
 }
 
+/// A length of time in words, such as “about 7 weeks”.
+func about(days: Int) -> String {
+    if days < 1 { return "less than a day" }
+    if days < 14 { return counted(days, "day") }
+    if days < 70 { return "about " + counted(Int((Double(days) / 7).rounded()), "week") }
+    return "about " + counted(Int((Double(days) / 30.4).rounded()), "month")
+}
+
 enum Order: String, CaseIterable { case name = "Name", newest = "Newest first", fewest = "Fewest left" }
+
+/// A deleted item, kept for a while in case it’s wanted back.
+struct Deleted: Codable, Hashable, Identifiable {
+    static let days = 30
+    var thing: Thing
+    var on: Date
+    /// The categories it was in, from the outermost, so that they can come back too.
+    var path: [Drawer]
+    var id: UUID { thing.id }
+}
 
 struct Stock: Codable, Equatable {
     var drawers: [Drawer] = []
     var things: [Thing] = []
+    var deleted: [Deleted] = []
+
+    init(drawers: [Drawer] = [], things: [Thing] = []) {
+        self.drawers = drawers
+        self.things = things
+    }
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        drawers = try box.decode([Drawer].self, forKey: .drawers)
+        things = try box.decode([Thing].self, forKey: .things)
+        deleted = try box.decodeIfPresent([Deleted].self, forKey: .deleted) ?? []
+    }
 
     // MARK: Looking
 
@@ -180,7 +251,7 @@ struct Stock: Codable, Equatable {
         return things.filter { ids.contains($0.drawer) }
     }
     var toBuy: [Thing] { Stock.sorted(things.filter(\.toBuy), .name) }
-    var low: [Thing] { Stock.sorted(things.filter { $0.lowAt != nil && $0.level != .fine }, .fewest) }
+    var low: [Thing] { Stock.sorted(things.filter(\.isLow), .fewest) }
     func useSoon(_ now: Date = .now) -> [Thing] {
         things.filter { $0.useSoon(now) }.sorted { ($0.useBy ?? now, $0.name) < ($1.useBy ?? now, $1.name) }
     }
@@ -198,6 +269,32 @@ struct Stock: Codable, Equatable {
         let all = Dictionary(grouping: things.map { $0[keyPath: field] }.filter { !$0.isEmpty }) { $0 }
         return all.sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }.map(\.key)
     }
+    func kept(at place: String) -> [Thing] { things.filter { $0.place == place } }
+    /// Items with this name already, however it’s typed.
+    func named(_ name: String) -> [Thing] {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return [] }
+        return things.filter { $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+    }
+    /// Where a new item probably goes: the same category as the last one added.
+    var likelyDrawer: UUID? { things.max { $0.added < $1.added }?.drawer ?? children(nil).first?.id }
+    /// Every photo that may still be needed.
+    var photos: Set<String> { Set((things + deleted.map(\.thing)).compactMap(\.photo)) }
+
+    /// Reads a list with one item on each line. “x3” after a name, or “3x” before it, means three of them.
+    static func lines(_ text: String) -> [(name: String, count: Double)] {
+        text.split(whereSeparator: \.isNewline).compactMap { line in
+            var name = line.trimmingCharacters(in: .whitespaces), count = 1.0
+            for mark in ["•", "- ", "– ", "* "] where name.hasPrefix(mark) { name = String(name.dropFirst(mark.count)).trimmingCharacters(in: .whitespaces) }
+            if let match = name.wholeMatch(of: #/(.+?)\s+[xX×]([0-9]{1,4})/#), let number = Double(match.2) {
+                (name, count) = (String(match.1), number)
+            } else if let match = name.wholeMatch(of: #/([0-9]{1,4})[xX×]\s+(.+)/#), let number = Double(match.1) {
+                (name, count) = (String(match.2), number)
+            }
+            return name.isEmpty ? nil : (name, count)
+        }
+    }
+
     static func sorted(_ things: [Thing], _ order: Order) -> [Thing] {
         func byName(_ a: Thing, _ b: Thing) -> Bool {
             let result = a.name.localizedStandardCompare(b.name)
@@ -246,10 +343,36 @@ struct Stock: Codable, Equatable {
         for i in drawers.indices where drawers[i].parent == id { drawers[i].parent = old.parent }
         drawers.removeAll { $0.id == id }
     }
-    mutating func removeAll(_ id: UUID) {
+    mutating func removeAll(_ id: UUID, _ now: Date = .now) {
         let ids = Set(family(id).map(\.id))
-        things.removeAll { ids.contains($0.drawer) }
+        delete(Set(inside(id).map(\.id)), now)
         drawers.removeAll { ids.contains($0.id) }
+    }
+    /// Deleted items can be brought back until `forget` clears them.
+    mutating func delete(_ ids: Set<UUID>, _ now: Date = .now) {
+        deleted.removeAll { ids.contains($0.id) }
+        deleted += things.filter { ids.contains($0.id) }.map { Deleted(thing: $0, on: now, path: path($0.drawer)) }
+        things.removeAll { ids.contains($0.id) }
+    }
+    /// Brings an item back, with its category if that has gone too.
+    mutating func bringBack(_ id: UUID) {
+        guard let old = deleted.first(where: { $0.id == id }) else { return }
+        deleted.removeAll { $0.id == id }
+        guard thing(id) == nil else { return }
+        for drawer in old.path where self.drawer(drawer.id) == nil { drawers.append(drawer) }
+        things.append(old.thing)
+        repair()
+    }
+    /// Clears what was deleted too long ago.
+    mutating func forget(_ now: Date = .now) {
+        guard let limit = Calendar.current.date(byAdding: .day, value: -Deleted.days, to: now) else { return }
+        deleted.removeAll { $0.on < limit }
+    }
+    /// Renames a place on everything kept there. A name already in use joins the two.
+    mutating func renamePlace(_ old: String, _ new: String) {
+        let new = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !new.isEmpty else { return }
+        for i in things.indices where things[i].place == old { things[i].place = new }
     }
     /// Puts right anything that points nowhere, so that no item can be hidden.
     mutating func repair() {
@@ -258,6 +381,8 @@ struct Stock: Codable, Equatable {
         let known = seen
         seen = []
         things = things.filter { seen.insert($0.id).inserted }
+        seen = []
+        deleted = deleted.filter { seen.insert($0.id).inserted }
         for i in drawers.indices {
             if let parent = drawers[i].parent, !known.contains(parent) { drawers[i].parent = nil }
         }
@@ -313,6 +438,9 @@ struct ArmoireBackup: Codable {
         backup.photos = backup.photos.filter { isPhotoName($0.key) }
         for i in backup.stock.things.indices {
             if let photo = backup.stock.things[i].photo, backup.photos[photo] == nil { backup.stock.things[i].photo = nil }
+        }
+        for i in backup.stock.deleted.indices {
+            if let photo = backup.stock.deleted[i].thing.photo, backup.photos[photo] == nil { backup.stock.deleted[i].thing.photo = nil }
         }
         return backup
     }

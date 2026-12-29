@@ -67,7 +67,7 @@ extension FlowTests {
         tap(app.buttons["Export backup"])
         savePanel()
 
-        // Delete the item. Reopening the app also deletes its photo, so only the backup has it.
+        // Delete the item for good. Reopening the app also deletes its photo, so only the backup has it.
         tap(app.buttons["Done"])
         tap(app.buttons["drawer-Skin care"])
         tap(app.buttons["thing-" + name])
@@ -75,6 +75,12 @@ extension FlowTests {
         tap(app.buttons["Delete item"])
         tap(app.alerts.buttons["Delete"])
         XCTAssertTrue(app.buttons["thing-" + name].waitForNonExistence(timeout: 6))
+        tap(app.navigationBars.buttons.firstMatch)
+        tap(app.buttons["Settings"])
+        tap(app.buttons["deleted"])
+        tap(app.buttons["Clear this list"])
+        tap(app.alerts.buttons["Clear"])
+        see(app.staticTexts["Nothing has been deleted lately."])
         app.terminate()
         launch()
         XCTAssertEqual(app.buttons["drawer-Skin care"].label, "Skin care, 4 items, 1 running low")
@@ -94,10 +100,15 @@ extension FlowTests {
         shot("Restored")
     }
     func savePanel() {
-        let save = app.buttons["DOCPicker.actionButton"]
-        XCTAssertTrue(save.waitForExistence(timeout: 20), "The save panel didn’t open")
-        XCTAssertEqual(app.textFields["DOCPicker.filenameTextField"].value as? String, "Armoire backup")
+        var save = app.buttons["DOCPicker.actionButton"]
+        if save.waitForExistence(timeout: 20) {
+            XCTAssertEqual(app.textFields["DOCPicker.filenameTextField"].value as? String, "Armoire backup")
+        } else {
+            // iOS 26 has another panel.
+            save = app.buttons.matching(NSPredicate(format: "label IN {'Save', 'Move'}")).firstMatch
+        }
         shot("SavePanel")
+        XCTAssertTrue(save.exists, "The save panel didn’t open. Buttons: \(app.buttons.allElementsBoundByIndex.map { $0.identifier + "|" + $0.label })")
         tap(save)
         // A backup from an earlier run may be there already.
         let replace = app.buttons["Replace"].firstMatch
@@ -107,8 +118,9 @@ extension FlowTests {
     }
     func openPanel() {
         let file = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'Armoire backup'")).firstMatch
-        if !file.waitForExistence(timeout: 20) { print("PANEL-OPEN\n" + app.debugDescription) }
+        let found = file.waitForExistence(timeout: 20)
         shot("OpenPanel")
+        XCTAssertTrue(found, "The backup isn’t in the panel. Cells: \(app.cells.allElementsBoundByIndex.map { $0.identifier + "|" + $0.label }), buttons: \(app.buttons.allElementsBoundByIndex.map { $0.identifier + "|" + $0.label })")
         tap(file)
         let open = app.buttons["DOCPicker.actionButton"]
         if open.waitForExistence(timeout: 2) && open.isEnabled { open.tap() }
@@ -148,7 +160,21 @@ extension FlowTests {
         fits("Running", .footnote, .regular, in: app.staticTexts["Running low"].firstMatch)
         reach(app.buttons["Running low, 2"])
         reach(app.buttons["Use soon, 1"])
+        reach(app.buttons["spots"])
+        app.buttons["spots"].tap()
+        reach(app.buttons["spot-Bathroom shelf"])
+        shot("BigPlaces")
+        app.buttons["spot-Bathroom shelf"].tap()
+        tap(app.buttons["More"])
+        tap(app.buttons["Choose items"])
+        tap(app.buttons["choose-Cleansing balm"])
+        for title in ["Category", "Place", "To buy", "Delete"] { XCTAssertTrue(app.buttons["act-" + title].isHittable, "Can’t reach \(title)") }
+        shot("BigChoose")
+        tap(app.buttons["Done"])
+        tap(app.navigationBars.buttons.firstMatch)
+        tap(app.navigationBars.buttons.firstMatch)
         reach(app.buttons["drawer-Knitting"])
+        fits("Where things", .subheadline, .semibold, in: app.buttons["spots"], margin: 28)
         fits("Knitting", .headline, .semibold, in: app.buttons["drawer-Knitting"], margin: 26)
         shot("BigHome2")
         reach(app.buttons["New category"])
@@ -188,9 +214,9 @@ extension FlowTests {
         bought.tap()
         see(app.buttons["Add to my stock"])
         shot("BigBought")
-        // The name takes two lines. On one, its end is missing.
+        // The whole name shows, on one line if it fits there and on two if not.
         let title = app.staticTexts["How many did you buy?"], name = app.staticTexts.matching(identifier: "Cleansing balm").allElementsBoundByIndex.last { $0.isHittable }
-        XCTAssertGreaterThan(name?.frame.height ?? 0, 90, "The name is cut short")
+        if (name?.frame.height ?? 0) < 90 { fits("Cleansing balm", .body, .regular, in: name!) }
         XCTAssertLessThan(title.frame.maxY, name?.frame.minY ?? 0)
         reach(app.buttons["Add to my stock"])
     }
