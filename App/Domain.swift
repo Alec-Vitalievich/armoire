@@ -137,6 +137,14 @@ struct Thing: Codable, Identifiable, Hashable {
         add(number)
         wanted = false
     }
+    /// Undoes `bought`, using what it was like before. Anything else changed since then stays.
+    mutating func unbought(_ number: Double, _ before: Thing) {
+        add(-number)
+        wanted = before.wanted
+        skippedAt = before.skippedAt
+        opened = opened ?? before.opened
+        expires = expires ?? before.expires
+    }
     /// Puts it on the shopping list or takes it off, even if it ran low.
     mutating func list(_ on: Bool) {
         skippedAt = nil
@@ -194,6 +202,23 @@ func about(days: Int) -> String {
 }
 
 enum Order: String, CaseIterable { case name = "Name", newest = "Newest first", fewest = "Fewest left" }
+
+/// Something ticked off the shopping list, kept on the page so that it can be changed or put back.
+struct Purchase: Identifiable, Equatable {
+    var before: Thing
+    var number: Double
+    var id: UUID { before.id }
+}
+
+/// One notification, for everything that shares its day.
+struct Reminder: Hashable, Identifiable {
+    var date: Date
+    var title: String
+    var body: String
+    /// It’s the day itself, not some days before.
+    var last: Bool
+    var id: String { "\(last ? "today" : "soon") \(Int(date.timeIntervalSinceReferenceDate))" }
+}
 
 /// A deleted item, kept for a while in case it’s wanted back.
 struct Deleted: Codable, Hashable, Identifiable {
@@ -268,6 +293,31 @@ struct Stock: Codable, Equatable {
     func used(_ field: KeyPath<Thing, String>) -> [String] {
         let all = Dictionary(grouping: things.map { $0[keyPath: field] }.filter { !$0.isEmpty }) { $0 }
         return all.sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }.map(\.key)
+    }
+    /// What to be reminded of: some days before each date, and on the day. The phone keeps 64 at most.
+    func reminders(daysBefore days: Int, minutes: Int, now: Date = .now, calendar: Calendar = .current) -> [Reminder] {
+        var groups: [Date: [Bool: [Thing]]] = [:]
+        for thing in things where thing.count > 0 {
+            guard let useBy = thing.useBy else { continue }
+            for last in [false, true] {
+                guard let day = calendar.date(byAdding: .day, value: last ? 0 : -days, to: calendar.startOfDay(for: useBy)),
+                      let date = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day), date > now else { continue }
+                groups[date, default: [:]][last, default: []].append(thing)
+            }
+        }
+        let all = groups.flatMap { date, kinds in
+            kinds.map { last, things in
+                let names = Stock.sorted(things, .name).map(\.name)
+                guard names.count > 1 else {
+                    let day = things[0].useBy!.formatted(.dateTime.day().month(.wide))
+                    return Reminder(date: date, title: last ? "Use \(names[0]) today" : "Use \(names[0]) soon", body: last ? "It’s best used by today." : "It’s best used by \(day).", last: last)
+                }
+                let rest = names.count - 3
+                return Reminder(date: date, title: last ? "\(names.count) things to use today" : "\(names.count) things to use soon",
+                                body: names.prefix(3).joined(separator: ", ") + (rest > 0 ? " and \(rest) more" : ""), last: last)
+            }
+        }
+        return Array(all.sorted { ($0.date, $0.id) < ($1.date, $1.id) }.prefix(50))
     }
     func kept(at place: String) -> [Thing] { things.filter { $0.place == place } }
     /// Items with this name already, however it’s typed.

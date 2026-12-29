@@ -88,10 +88,26 @@ import XCTest
         see(app.buttons["Bought Milky cleanser"])
         shot("ToBuy")
         tap(app.buttons["Bought Milky cleanser"])
-        see(app.buttons["Add to my stock"])
-        shot("Bought")
-        tap(app.buttons["Add to my stock"])
-        XCTAssertTrue(app.buttons["Bought Milky cleanser"].waitForNonExistence(timeout: 6))
+        // One tap moves it into the stock. It can be put back, and the number can be changed.
+        let back = app.buttons["Put Milky cleanser back on the list"], number = app.descendants(matching: .any)["bought-Milky cleanser"].firstMatch
+        see(back)
+        XCTAssertFalse(app.buttons["Bought Milky cleanser"].exists)
+        XCTAssertEqual(number.label, "1 bottle")
+        shot("Ticked")
+        tap(back)
+        see(app.buttons["Bought Milky cleanser"])
+        see(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'You have 1 bottle'")).firstMatch)
+        tap(app.buttons["Bought Milky cleanser"])
+        tap(app.buttons["Bought more Milky cleanser"])
+        XCTAssertEqual(number.label, "2 bottles")
+        tap(app.buttons["Bought fewer Milky cleanser"])
+        tap(app.buttons["Bought Cleansing balm"])
+        shot("TickedTwo")
+        tap(app.buttons["Bought Gentle shampoo"])
+        see(app.staticTexts["That’s everything"])
+        shot("AllTicked")
+        tap(app.buttons["Clear what I bought"])
+        see(app.staticTexts["Nothing to buy"])
         tap(app.tabBars.buttons["Find"])
         see(count("Milky cleanser"))
         XCTAssertEqual(count("Milky cleanser").label, "2 bottles")
@@ -252,7 +268,7 @@ import XCTest
         tap(app.buttons["wanted"])
         tap(app.tabBars.buttons["To buy"])
         tap(app.buttons["Bought Vitamin C drops"])
-        tap(app.buttons["Add to my stock"])
+        see(app.buttons["Put Vitamin C drops back on the list"])
         tap(app.tabBars.buttons["Home"])
         XCTAssertEqual(count("Vitamin C drops").label, "1 bottle")
         shot("NewBottle")
@@ -268,6 +284,67 @@ import XCTest
         XCTAssertEqual(app.buttons["wanted"].label, "Add to shopping list")
         tap(app.buttons["One fewer Cleansing balm"])
         XCTAssertEqual(app.buttons["wanted"].label, "Take off shopping list")
+    }
+
+    /// A reminder is planned from an item’s dates, arrives, and opens the right page.
+    func testReminders() {
+        launch("-Fresh", "-Sample")
+        tap(app.buttons["Settings"])
+        let toggle = app.switches["remindSwitch"].firstMatch
+        see(toggle)
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        // It only asks the first time.
+        let allow = phone.alerts.buttons["Allow"]
+        if allow.waitForExistence(timeout: 10) { allow.tap() }
+        let next = app.staticTexts["nextReminder"]
+        XCTAssertTrue(next.waitForExistence(timeout: 15), "Nothing was planned")
+        let week = next.label
+        shot("Reminders")
+        tap(app.descendants(matching: .any)["remindDays"].firstMatch)
+        tap(app.buttons["3 days"])
+        let changed = expectation(for: NSPredicate(format: "label != %@", week), evaluatedWith: next)
+        wait(for: [changed], timeout: 10)
+        shot("RemindersThreeDays")
+        tap(app.buttons["Done"])
+
+        // This time it comes after a few seconds.
+        app.terminate()
+        launch("-RemindSoon")
+        Thread.sleep(forTimeInterval: 2)
+        XCUIDevice.shared.press(.home)
+        let banner = phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Vitamin C drops'")).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 40), "No reminder came")
+        // Straight away, because it only stays for a few seconds.
+        banner.tap()
+        XCTAssertTrue(app.navigationBars["Use soon"].waitForExistence(timeout: 15), "The reminder opened another page")
+        see(count("Vitamin C drops"))
+
+        // The item’s own page has the same switch.
+        tap(app.buttons["thing-Vitamin C drops"])
+        tap(app.buttons["Edit"])
+        for _ in 0..<5 where !(toggle.exists && toggle.isHittable) { app.swipeUp() }
+        XCTAssertEqual(toggle.value as? String, "1")
+        shot("ReminderInItem")
+    }
+
+    /// Runs after testFinishAndSkip of version 1.1.0, on the same phone.
+    func testUpdateKeepsEverything() {
+        launch()
+        shot("Updated")
+        tap(app.buttons["drawer-Skin care"])
+        see(app.buttons["thing-Milky cleanser"])
+        XCTAssertEqual(count("Milky cleanser").label, "2 bottles")
+        let drops = app.buttons["thing-Vitamin C drops"]
+        for _ in 0..<4 where !(drops.exists && drops.isHittable) { app.swipeUp() }
+        tap(drops)
+        XCTAssertEqual(count("Vitamin C drops").label, "1 bottle")
+        see(app.staticTexts["Usually lasts, about 5 months"])
+        see(app.staticTexts["Buy again, Yes"])
+        see(app.buttons["finish"])
+        tap(app.tabBars.buttons["To buy"])
+        see(app.buttons["Bought Cleansing balm"])
+        see(app.buttons["Bought Gentle shampoo"])
     }
 
     func testPicturesInTheDark() {
@@ -290,5 +367,9 @@ import XCTest
         tap(app.buttons["Choose items"])
         tap(app.buttons["choose-Milky cleanser"])
         shot("ChooseDark")
+        tap(app.buttons["Done"])
+        tap(app.tabBars.buttons["To buy"])
+        tap(app.buttons["Bought Cleansing balm"])
+        shot("ToBuyDark")
     }
 }

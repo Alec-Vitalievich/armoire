@@ -261,6 +261,7 @@ struct ThingEditor: View {
                             }
                         }
                         date("Use-by date", \.expires)
+                        if thing.useBy != nil { ReminderSwitch(title: "Remind me before things expire") }
                     } header: { Text("Dates") } footer: {
                         Text("Skin care and makeup often show a little open jar with a number, such as 12M. That’s how many months it lasts after opening.")
                     }.warmRows(scheme)

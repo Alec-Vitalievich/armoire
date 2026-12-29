@@ -9,6 +9,9 @@ on:
       small:
         description: Tests for the small iPhone SE, written the same way.
         default: testSeveralAndPlaces testFinishAndSkip
+      over:
+        description: The version to update from, to check that nothing saved is lost. “none” skips it.
+        default: v1.1.0
       mac:
         description: The kind of GitHub Mac. When macos-26 has a long queue, macos-26-intel is slower but often free.
         default: macos-26
@@ -16,7 +19,7 @@ permissions:
   # To leave the screenshots on their own branch.
   contents: write
 concurrency:
-  group: check-${{ github.ref }}-${{ inputs.mac }}
+  group: check-${{ github.ref }}-${{ inputs.mac }}-${{ inputs.tests }}
   cancel-in-progress: true
 jobs:
   build:
@@ -44,11 +47,20 @@ jobs:
           phone="$1" name="$2" tests="$3"
           [ "$tests" = none ] && exit 0
           runtime="$(xcrun simctl list runtimes available | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+' | sort -V | tail -1)"
-          device="$(xcrun simctl create "Armoire $name" "$phone" "$runtime")"
+          device="${4:-}"
+          [ -n "$device" ] || device="$(xcrun simctl create "Armoire $name" "$phone" "$runtime")"
+          # A new phone can take minutes to start, which is longer than the tests wait.
+          xcrun simctl boot "$device" 2>/dev/null || true
+          xcrun simctl bootstatus "$device" >/dev/null
           only=()
           for test in $tests; do only+=("-only-testing:FlowTests/FlowTests/$test"); done
-          code=0
-          xcodebuild test-without-building -project Armoire.xcodeproj -scheme Armoire -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/build" ${only[@]+"${only[@]}"} -resultBundlePath "$RUNNER_TEMP/$name.xcresult" | grep -E 'error:|Test Case|Executed|\*\*' || code=$?
+          # On a slow Mac the first try can give up before any test starts. That says nothing about the app, so it tries once more.
+          for try in 1 2; do
+            code=0
+            rm -rf "$RUNNER_TEMP/$name.xcresult"
+            xcodebuild test-without-building -project Armoire.xcodeproj -scheme Armoire -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/build" ${only[@]+"${only[@]}"} -resultBundlePath "$RUNNER_TEMP/$name.xcresult" | grep -E 'error:|encountered|Test Case|Executed|\*\*' | tee "$RUNNER_TEMP/out.txt" || code=$?
+            if [ $code = 0 ] || grep -q 'Test Case' "$RUNNER_TEMP/out.txt"; then break; fi
+          done
           xcrun simctl shutdown "$device" || true
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$name.xcresult" --output-path "$RUNNER_TEMP/screens/$name"
           exit $code
@@ -63,6 +75,29 @@ jobs:
         env:
           TESTS: ${{ inputs.small }}
         run: bash "$RUNNER_TEMP/try.sh" 'iPhone SE (3rd generation)' small "$TESTS"
+      - name: Update from the last version
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.over != 'none' }}
+        env:
+          OVER: ${{ inputs.over }}
+        run: |
+          set -eo pipefail
+          git fetch -q --depth 1 origin tag "$OVER"
+          git worktree add -q "$RUNNER_TEMP/old" "$OVER"
+          runtime="$(xcrun simctl list runtimes available | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+' | sort -V | tail -1)"
+          device="$(xcrun simctl create "Armoire update" 'iPhone 17' "$runtime")"
+          (cd "$RUNNER_TEMP/old" && xcodebuild test -project Armoire.xcodeproj -scheme Armoire -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/old-build" CODE_SIGNING_ALLOWED=NO -only-testing:FlowTests/FlowTests/testFinishAndSkip | grep -E 'error:|Test Case|\*\*')
+          saved() { echo "$(xcrun simctl get_app_container "$device" studio.armoire.Stock data)/Library/Application Support/UITest.json"; }
+          xcrun simctl boot "$device" 2>/dev/null || true
+          xcrun simctl bootstatus "$device" >/dev/null
+          cp "$(saved)" "$RUNNER_TEMP/before.json"
+          bash "$RUNNER_TEMP/try.sh" 'iPhone 17' update testUpdateKeepsEverything "$device"
+          xcrun simctl boot "$device" && xcrun simctl bootstatus "$device" >/dev/null
+          python3 -I - "$RUNNER_TEMP/before.json" "$(saved)" <<'END'
+          import json, sys
+          old, new = (json.load(open(path)) for path in sys.argv[1:])
+          assert old["things"] and old == new, "The save changed"
+          print("Test Case update kept", len(old["things"]), "items and", len(old["drawers"]), "categories, passed")
+          END
       - name: Leave the screenshots on the check-screens branch
         if: ${{ !cancelled() }}
         env:
@@ -82,10 +117,16 @@ jobs:
                       name = picture["suggestedHumanReadableName"].split("_")[0]
                       subprocess.run(["sips", "-Z", "1100", "-s", "format", "jpeg", str(file), "--out", str(folder / (name + ".jpg"))], check=True, stdout=subprocess.DEVNULL)
           END
+          # Each run has its own folder, so that runs side by side don’t replace each other’s.
           mkdir -p "$RUNNER_TEMP/pictures"
-          cd "$RUNNER_TEMP/pictures"
-          git init -q
-          git checkout -q -b check-screens
-          git add -A
-          git -c user.name=github-actions -c user.email=github-actions@github.com commit -q --allow-empty -m "Screenshots from the last check"
-          git push -q --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" check-screens
+          for try in 1 2 3; do
+            rm -rf "$RUNNER_TEMP/branch"
+            git clone -q --depth 1 --branch check-screens "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/branch"
+            cd "$RUNNER_TEMP/branch"
+            mkdir -p "$GITHUB_RUN_ID"
+            cp -R "$RUNNER_TEMP/pictures/." "$GITHUB_RUN_ID/"
+            git add -A
+            git -c user.name=github-actions -c user.email=github-actions@github.com commit -q --allow-empty -m "Screenshots from check $GITHUB_RUN_ID"
+            git push -q origin check-screens && exit 0
+          done
+          exit 1

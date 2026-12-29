@@ -209,16 +209,11 @@ extension FlowTests {
         see(bought)
         shot("BigToBuy")
         reach(bought)
-        // SwiftUI draws a bold subheadline in semibold.
-        fits("Bought", .subheadline, .semibold, in: bought, margin: 28)
+        fits("Cleansing", .body, .semibold, in: app.buttons["buy-Cleansing balm"])
         bought.tap()
-        see(app.buttons["Add to my stock"])
+        reach(app.buttons["Bought more Cleansing balm"])
         shot("BigBought")
-        // The whole name shows, on one line if it fits there and on two if not.
-        let title = app.staticTexts["How many did you buy?"], name = app.staticTexts.matching(identifier: "Cleansing balm").allElementsBoundByIndex.last { $0.isHittable }
-        if (name?.frame.height ?? 0) < 90 { fits("Cleansing balm", .body, .regular, in: name!) }
-        XCTAssertLessThan(title.frame.maxY, name?.frame.minY ?? 0)
-        reach(app.buttons["Add to my stock"])
+        reach(app.buttons["Put Cleansing balm back on the list"])
     }
     /// The longest word has to fit on one line, or it’s broken in the middle or cut short.
     func fits(_ word: String, _ style: UIFont.TextStyle, _ weight: UIFont.Weight, in element: XCUIElement, margin: CGFloat = 0, file: StaticString = #filePath, line: UInt = #line) {
