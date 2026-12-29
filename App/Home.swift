@@ -29,10 +29,11 @@ struct HomeScreen: View {
                     if !stock.things.isEmpty {
                         NavigationLink(value: Place.spots) {
                             HStack(spacing: 10) {
-                                Image(systemName: "mappin.and.ellipse").foregroundStyle(Color.berry)
+                                if !type.isAccessibilitySize { Image(systemName: "mappin.and.ellipse").foregroundStyle(Color.berry) }
                                 Text("Where things are").font(.subheadline.weight(.semibold))
                                 Spacer(minLength: 0)
-                                if spots > 0 { Text(counted(spots, "place")).font(.footnote).foregroundStyle(Color.muted) }
+                                // The largest letters need the whole width for the title.
+                                if spots > 0 && !type.isAccessibilitySize { Text(counted(spots, "place")).font(.footnote).foregroundStyle(Color.muted) }
                                 Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Color.muted)
                             }.panel(14, radius: 20)
                         }.accessibilityElement(children: .combine).accessibilityIdentifier("spots")

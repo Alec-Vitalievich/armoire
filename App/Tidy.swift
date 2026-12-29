@@ -105,7 +105,7 @@ struct ChooseScreen: View {
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(on ? Color.berry : Color.muted)
-                        ThingPicture(photo: thing.photo, drawer: thing.drawer, size: 40)
+                        if !type.isAccessibilitySize { ThingPicture(photo: thing.photo, drawer: thing.drawer, size: 40) }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(thing.name).fontWeight(.semibold)
                             Text([stock.pathName(thing.drawer), thing.place].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(Color.muted)
@@ -280,12 +280,12 @@ struct DeletedScreen: View {
                                 Text(old.thing.name).fontWeight(.semibold)
                                 Text(old.path.map(\.name).joined(separator: " › ") + " · " + old.on.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(Color.muted)
                             }.frame(maxWidth: .infinity, alignment: .leading)
-                            Button("Bring back") { withAnimation { cupboard.stock.bringBack(old.id) } }.buttonStyle(.borderless).font(.subheadline.weight(.semibold))
+                            Button("Bring back") { withAnimation { cupboard.stock.bringBack(old.id) } }.buttonStyle(.borderless).font(.subheadline.weight(.semibold)).foregroundStyle(Color.berry)
                                 .accessibilityLabel("Bring back \(old.thing.name)")
                         }
                     }
                 } footer: { Text("Items stay here for \(Deleted.days) days. If their category has gone, it comes back too.") }.warmRows(scheme)
-                Section { Button("Clear this list", role: .destructive) { clearing = true } }.warmRows(scheme)
+                Section { Button("Clear this list", role: .destructive) { clearing = true }.foregroundStyle(.red) }.warmRows(scheme)
             }
         }.scrollContentBackground(.hidden).background(Color.paper).navigationTitle("Recently deleted").navigationBarTitleDisplayMode(.inline)
         .alert("Clear this list?", isPresented: $clearing) {

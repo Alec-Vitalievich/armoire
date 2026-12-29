@@ -129,7 +129,7 @@ import XCTest
         tap(app.navigationBars.buttons.firstMatch)
         tap(app.buttons["Add"])
         tap(app.buttons["Several items"])
-        let text = app.descendants(matching: .any)["severalText"].firstMatch
+        let text = app.textViews["severalText"]
         see(text)
         text.typeText("Sock yarn x3\nStitch markers\nMilky cleanser")
         see(app.staticTexts["3 items"])
