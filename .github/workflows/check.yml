@@ -19,7 +19,7 @@ permissions:
   # To leave the screenshots on their own branch.
   contents: write
 concurrency:
-  group: check-${{ github.ref }}-${{ inputs.mac }}
+  group: check-${{ github.ref }}-${{ inputs.mac }}-${{ inputs.tests }}
   cancel-in-progress: true
 jobs:
   build:
@@ -49,6 +49,9 @@ jobs:
           runtime="$(xcrun simctl list runtimes available | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]+' | sort -V | tail -1)"
           device="${4:-}"
           [ -n "$device" ] || device="$(xcrun simctl create "Armoire $name" "$phone" "$runtime")"
+          # A new phone can take minutes to start, which is longer than the tests wait.
+          xcrun simctl boot "$device" 2>/dev/null || true
+          xcrun simctl bootstatus "$device" >/dev/null
           only=()
           for test in $tests; do only+=("-only-testing:FlowTests/FlowTests/$test"); done
           code=0
@@ -109,10 +112,16 @@ jobs:
                       name = picture["suggestedHumanReadableName"].split("_")[0]
                       subprocess.run(["sips", "-Z", "1100", "-s", "format", "jpeg", str(file), "--out", str(folder / (name + ".jpg"))], check=True, stdout=subprocess.DEVNULL)
           END
+          # Each run has its own folder, so that runs side by side don’t replace each other’s.
           mkdir -p "$RUNNER_TEMP/pictures"
-          cd "$RUNNER_TEMP/pictures"
-          git init -q
-          git checkout -q -b check-screens
-          git add -A
-          git -c user.name=github-actions -c user.email=github-actions@github.com commit -q --allow-empty -m "Screenshots from the last check"
-          git push -q --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" check-screens
+          for try in 1 2 3; do
+            rm -rf "$RUNNER_TEMP/branch"
+            git clone -q --depth 1 --branch check-screens "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/branch"
+            cd "$RUNNER_TEMP/branch"
+            mkdir -p "$GITHUB_RUN_ID"
+            cp -R "$RUNNER_TEMP/pictures/." "$GITHUB_RUN_ID/"
+            git add -A
+            git -c user.name=github-actions -c user.email=github-actions@github.com commit -q --allow-empty -m "Screenshots from check $GITHUB_RUN_ID"
+            git push -q origin check-screens && exit 0
+          done
+          exit 1
