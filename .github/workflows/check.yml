@@ -9,6 +9,9 @@ on:
       small:
         description: Tests for the small iPhone SE, written the same way.
         default: testSeveralAndPlaces testFinishAndSkip
+      mac:
+        description: The kind of GitHub Mac. When macos-26 has a long queue, macos-26-intel is slower but often free.
+        default: macos-26
 permissions:
   # To leave the screenshots on their own branch.
   contents: write
@@ -17,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: ${{ inputs.mac }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v6
