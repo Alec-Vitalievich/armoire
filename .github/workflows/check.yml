@@ -54,8 +54,13 @@ jobs:
           xcrun simctl bootstatus "$device" >/dev/null
           only=()
           for test in $tests; do only+=("-only-testing:FlowTests/FlowTests/$test"); done
-          code=0
-          xcodebuild test-without-building -project Armoire.xcodeproj -scheme Armoire -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/build" ${only[@]+"${only[@]}"} -resultBundlePath "$RUNNER_TEMP/$name.xcresult" | grep -E 'error:|Test Case|Executed|\*\*' || code=$?
+          # On a slow Mac the first try can give up before any test starts. That says nothing about the app, so it tries once more.
+          for try in 1 2; do
+            code=0
+            rm -rf "$RUNNER_TEMP/$name.xcresult"
+            xcodebuild test-without-building -project Armoire.xcodeproj -scheme Armoire -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/build" ${only[@]+"${only[@]}"} -resultBundlePath "$RUNNER_TEMP/$name.xcresult" | grep -E 'error:|encountered|Test Case|Executed|\*\*' | tee "$RUNNER_TEMP/out.txt" || code=$?
+            if [ $code = 0 ] || grep -q 'Test Case' "$RUNNER_TEMP/out.txt"; then break; fi
+          done
           xcrun simctl shutdown "$device" || true
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$name.xcresult" --output-path "$RUNNER_TEMP/screens/$name"
           exit $code
