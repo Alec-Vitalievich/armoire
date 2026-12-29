@@ -135,7 +135,7 @@ import XCTest
         see(app.staticTexts["3 items"])
         see(app.staticTexts["You already have this in Skin care › Cleansers."])
         shot("Several")
-        tap(app.navigationBars.buttons["Add"])
+        tap(app.navigationBars["Add several"].buttons["Add"])
 
         // They have no place yet, so choose them from there.
         tap(app.buttons["spots"])
