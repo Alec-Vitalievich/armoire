@@ -58,6 +58,8 @@ struct Thing: Codable, Identifiable, Hashable {
     var again: Bool?
     /// Taken off the shopping list while there were this many. It comes back when the amount changes.
     var skippedAt: Double?
+    /// The barcodes on it. A new design or size can have another one.
+    var codes: [String] = []
 
     init(_ name: String = "", in drawer: UUID) {
         self.name = name
@@ -86,6 +88,7 @@ struct Thing: Codable, Identifiable, Hashable {
         uses = try box.decodeIfPresent([Use].self, forKey: .uses) ?? []
         again = try box.decodeIfPresent(Bool.self, forKey: .again)
         skippedAt = try box.decodeIfPresent(Double.self, forKey: .skippedAt)
+        codes = try box.decodeIfPresent([String].self, forKey: .codes) ?? []
     }
 
     var level: Level {
@@ -117,6 +120,9 @@ struct Thing: Codable, Identifiable, Hashable {
     var amount: String { Amount.label(count, unit) }
     var subtitle: String { [brand, detail].filter { !$0.isEmpty }.joined(separator: " · ") }
 
+    mutating func addCode(_ code: String) {
+        if !codes.contains(code) { codes.append(code) }
+    }
     mutating func add(_ change: Double) {
         count = max(0, count + change)
         skippedAt = nil
@@ -164,6 +170,43 @@ struct Thing: Codable, Identifiable, Hashable {
     var suggested: Double {
         guard let lowAt else { return 1 }
         return max(1, (lowAt - count).rounded(.down) + 1)
+    }
+}
+
+/// The same product always gives the same text, whichever way its barcode was read.
+enum Barcode {
+    static func tidy(_ text: String) -> String? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let digits = text.filter { $0 != " " && $0 != "-" }
+        guard !digits.isEmpty, digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return text.isEmpty ? nil : text }
+        // American ones have 12 digits, which is the 13-digit kind without its first 0.
+        if digits.count == 12 { return "0" + digits }
+        if digits.count == 14, digits.first == "0" { return String(digits.dropFirst()) }
+        if let long = expanded(digits) { return "0" + long }
+        return digits
+    }
+    /// Typed by hand, so its last digit has to agree with the others.
+    static func typed(_ text: String) -> String? {
+        guard let code = tidy(text), code.count >= 4 else { return nil }
+        guard code.allSatisfy({ $0.isASCII && $0.isNumber }) else { return code }
+        return [8, 13, 14].contains(code.count) && adds(code) ? code : nil
+    }
+    static func adds(_ digits: String) -> Bool {
+        let sum = digits.reversed().enumerated().reduce(0) { $0 + ($1.element.wholeNumberValue ?? 0) * ($1.offset % 2 == 0 ? 1 : 3) }
+        return sum % 10 == 0
+    }
+    /// The short American kind leaves out zeros. This puts them back.
+    private static func expanded(_ short: String) -> String? {
+        let d = short.map(String.init)
+        guard d.count == 8, d[0] == "0" || d[0] == "1" else { return nil }
+        let middle = switch d[6] {
+        case "0", "1", "2": d[1] + d[2] + d[6] + "0000" + d[3] + d[4] + d[5]
+        case "3": d[1] + d[2] + d[3] + "00000" + d[4] + d[5]
+        case "4": d[1] + d[2] + d[3] + d[4] + "00000" + d[5]
+        default: d[1] + d[2] + d[3] + d[4] + d[5] + "0000" + d[6]
+        }
+        let long = d[0] + middle + d[7]
+        return adds(long) ? long : nil
     }
 }
 
@@ -286,7 +329,10 @@ struct Stock: Codable, Equatable {
         guard !words.isEmpty else { return things }
         return things.filter { thing in
             let all = [thing.name, thing.brand, thing.detail, thing.place, thing.notes, pathName(thing.drawer)].joined(separator: " ")
-            return words.allSatisfy { all.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+            // Only a whole barcode counts, or “30 ml” would find any that has a 30 in it.
+            return words.allSatisfy { word in
+                all.range(of: word, options: [.caseInsensitive, .diacriticInsensitive]) != nil || Barcode.tidy(word).map(thing.codes.contains) == true
+            }
         }
     }
     /// What has been typed before, most used first.
@@ -319,6 +365,7 @@ struct Stock: Codable, Equatable {
         }
         return Array(all.sorted { ($0.date, $0.id) < ($1.date, $1.id) }.prefix(50))
     }
+    func with(_ code: String) -> [Thing] { Stock.sorted(things.filter { $0.codes.contains(code) }, .name) }
     func kept(at place: String) -> [Thing] { things.filter { $0.place == place } }
     /// Items with this name already, however it’s typed.
     func named(_ name: String) -> [Thing] {

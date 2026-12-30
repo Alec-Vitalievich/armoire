@@ -9,6 +9,7 @@ import Foundation
         try tidying()
         useAndFinish()
         remindersAndTicks()
+        try barcodes()
         amounts()
         try saves()
         colours()
@@ -206,6 +207,28 @@ import Foundation
         check(!cream.toBuy && !cream.wanted, "Off again")
 
         check([0, 1, 13, 14, 50, 69, 70, 182].map(about) == ["less than a day", "1 day", "13 days", "about 2 weeks", "about 7 weeks", "about 10 weeks", "about 2 months", "about 6 months"], "Lengths in words")
+    }
+
+    static func barcodes() throws {
+        check(Barcode.tidy("036000291452") == "0036000291452" && Barcode.tidy("0036000291452") == "0036000291452" && Barcode.tidy("00036000291452") == "0036000291452", "One product, one barcode")
+        check(Barcode.tidy("01234565") == "0012345000065", "The short American kind")
+        check(Barcode.tidy(" 4006381 333931\n") == "4006381333931" && Barcode.tidy("AB-12 ") == "AB-12" && Barcode.tidy("  ") == nil, "Spaces")
+        check(Barcode.typed("4006381333931") == "4006381333931" && Barcode.typed("73513537") == "73513537" && Barcode.typed("036000291452") != nil, "Typed")
+        check(Barcode.typed("4006381333932") == nil && Barcode.typed("400638133393") == nil && Barcode.typed("12") == nil && Barcode.typed("") == nil, "Typed wrongly")
+
+        var stock = Stock.starter
+        var thing = Thing("Cleanser", in: stock.drawers[1].id)
+        thing.detail = "30 ml"
+        thing.addCode("4006381333931")
+        thing.addCode("4006381333931")
+        check(thing.codes.count == 1, "Once each")
+        stock.put(thing)
+        check(stock.with("4006381333931").map(\.id) == [thing.id] && stock.with("0036000291452").isEmpty, "Finding by barcode")
+        check(stock.search("4006381333931").count == 1 && stock.search("4006").isEmpty && stock.search("30").count == 1, "Search takes a whole barcode")
+        let again = try JSONDecoder().decode(Stock.self, from: JSONEncoder().encode(stock))
+        check(again == stock, "Barcodes are saved")
+        let old = try JSONDecoder().decode(Stock.self, from: Data(contentsOf: URL(fileURLWithPath: "Tests/Saves/1.0.0.json")))
+        check(old.things.allSatisfy(\.codes.isEmpty), "Older saves have none")
     }
 
     static func remindersAndTicks() {

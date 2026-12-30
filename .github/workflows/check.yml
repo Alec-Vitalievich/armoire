@@ -8,10 +8,10 @@ on:
         default: ''
       small:
         description: Tests for the small iPhone SE, written the same way.
-        default: testSeveralAndPlaces testFinishAndSkip
+        default: testBarcodes testFinishAndSkip
       over:
         description: The version to update from, to check that nothing saved is lost. “none” skips it.
-        default: v1.1.0
+        default: v1.2.0
       mac:
         description: The kind of GitHub Mac. When macos-26 has a long queue, macos-26-intel is slower but often free.
         default: macos-26

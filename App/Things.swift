@@ -126,6 +126,7 @@ struct ThingScreen: View {
                     copy.opened = nil
                     copy.uses = []
                     copy.again = nil
+                    copy.codes = []
                     copying = copy
                 }
                 if thing.count > 0 {
@@ -178,6 +179,7 @@ struct ThingScreen: View {
         if let useBy = thing.useBy { facts.append(("Use by", day(useBy))) }
         if let last = thing.uses.map(\.finished).max() { facts.append(("Used up", "\(thing.uses.count), last on " + day(last))) }
         if let days = thing.usualDays { facts.append(("Usually lasts", about(days: days))) }
+        if !thing.codes.isEmpty { facts.append((thing.codes.count == 1 ? "Barcode" : "Barcodes", thing.codes.joined(separator: "\n"))) }
         if let again = thing.again { facts.append(("Buy again", again ? "Yes" : "No")) }
         return facts
     }
@@ -194,6 +196,7 @@ struct ThingEditor: View {
     @State private var low: String
     @State private var chosen: PhotosPickerItem?
     @State private var camera = false
+    @State private var scanning = false
     @State private var working = false
     @State private var trouble: String?
     @State private var leaving = false
@@ -272,6 +275,19 @@ struct ThingEditor: View {
                             Text("No").tag(Bool?.some(false))
                         }
                     } footer: { Text("If you choose No, it won’t go on your shopping list by itself.") }.warmRows(scheme)
+                    Section {
+                        ForEach(thing.codes, id: \.self) { code in
+                            HStack {
+                                Text(code).font(.body.monospacedDigit())
+                                Spacer(minLength: 0)
+                                Button("Remove barcode \(code)", systemImage: "xmark") { thing.codes.removeAll { $0 == code } }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                            }
+                        }
+                        if let other = thing.codes.flatMap(cupboard.stock.with).first(where: { $0.id != thing.id }) {
+                            Text("\(other.name) has this barcode too.").font(.footnote).foregroundStyle(Color.berry)
+                        }
+                        Button(thing.codes.isEmpty ? "Scan a barcode" : "Scan another barcode", systemImage: "barcode.viewfinder") { scanning = true }.accessibilityIdentifier("scanHere")
+                    } header: { Text("Barcode") } footer: { Text("Next time, scan it from Home to find this item.") }.warmRows(scheme)
                     Section("Notes") {
                         Lines("Anything to remember", text: $thing.notes, lines: 3...8)
                     }.warmRows(scheme)
@@ -315,6 +331,7 @@ struct ThingEditor: View {
             }
             .alert("Photo", isPresented: Binding(get: { trouble != nil }, set: { if !$0 { trouble = nil } })) { Button("OK") {} } message: { Text(trouble ?? "") }
             .fullScreenCover(isPresented: $camera) { Camera { data in Task { await use { data } } }.ignoresSafeArea() }
+            .sheet(isPresented: $scanning) { ScanScreen { thing.addCode($0) } }
             .onChange(of: chosen) { _, item in
                 guard let item else { return }
                 chosen = nil

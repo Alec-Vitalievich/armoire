@@ -9,6 +9,7 @@ struct HomeScreen: View {
     @State private var editing: Drawer?
     @State private var arranging = false
     @State private var several = false
+    @State private var scanning = false
     var body: some View {
         let stock = cupboard.stock, tops = stock.children(nil)
         let spots = stock.used(\.place).count, low = stock.low.count, soon = stock.useSoon(cupboard.today).count
@@ -57,6 +58,9 @@ struct HomeScreen: View {
                     Button("Settings", systemImage: "gearshape") { settings = true }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button("Scan a barcode", systemImage: "barcode.viewfinder") { scanning = true }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Menu("Add", systemImage: "plus") {
                         if let likely = stock.likelyDrawer {
                             Button("New item", systemImage: "tag") { adding = Thing(in: likely) }
@@ -75,6 +79,7 @@ struct HomeScreen: View {
             cupboard.opening = nil
         }
         .sheet(isPresented: $settings) { SettingsScreen() }
+        .sheet(isPresented: $scanning) { ScanScreen() }
         .sheet(item: $adding) { ThingEditor(thing: $0, isNew: true) }
         .sheet(isPresented: $several) { if let likely = stock.likelyDrawer { SeveralScreen(drawer: likely) } }
         .sheet(item: $editing) { DrawerEditor(drawer: $0) }

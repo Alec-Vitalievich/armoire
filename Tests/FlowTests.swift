@@ -328,7 +328,74 @@ import XCTest
         shot("ReminderInItem")
     }
 
-    /// Runs after testFinishAndSkip of version 1.1.0, on the same phone.
+    func type(_ code: String) {
+        let box = app.textFields["typedCode"]
+        tap(box)
+        box.typeText(code)
+        tap(app.buttons["Use this number"])
+    }
+    /// A simulator has no camera, so this types the numbers. The rest is the same as after scanning.
+    func testBarcodes() {
+        launch("-Fresh", "-Sample")
+        tap(app.buttons["Scan a barcode"])
+        see(app.staticTexts["No camera here"])
+        shot("Scan")
+        type("4006381333932")
+        see(app.staticTexts["wrongCode"])
+        shot("ScanWrong")
+        let box = app.textFields["typedCode"]
+        tap(box)
+        box.typeText(XCUIKeyboardKey.delete.rawValue + "1")
+        tap(app.buttons["Use this number"])
+
+        // It belongs to something that’s here already, which is on the shopping list.
+        see(app.staticTexts["Not in Armoire yet"])
+        shot("ScanUnknown")
+        tap(app.buttons["It’s something I have"])
+        see(app.buttons["match-Milky cleanser"])
+        shot("ScanMatch")
+        tap(app.buttons["match-Cleansing balm"])
+        see(count("Cleansing balm"))
+        XCTAssertEqual(count("Cleansing balm").label, "1 jar")
+        shot("ScanFound")
+        tap(app.buttons["tick-Cleansing balm"])
+        XCTAssertTrue(app.buttons["tick-Cleansing balm"].waitForNonExistence(timeout: 6))
+        XCTAssertEqual(count("Cleansing balm").label, "2 jars")
+        tap(app.buttons["thing-Cleansing balm"])
+        see(app.staticTexts["Barcode, 4006381333931"])
+        shot("ScanItem")
+        tap(app.navigationBars.buttons.firstMatch)
+
+        // Something new keeps the barcode it was scanned with.
+        tap(app.buttons["Scan another"])
+        type("036000291452")
+        tap(app.buttons["Add a new item"])
+        see(app.textFields["thingName"])
+        app.textFields["thingName"].typeText("Rose soap")
+        tap(app.buttons["Save"])
+        see(count("Rose soap"))
+        tap(app.navigationBars.buttons["Done"])
+
+        // Both are known after closing the app, and an item’s own page can take another barcode.
+        app.terminate()
+        launch()
+        tap(app.buttons["Scan a barcode"])
+        type("0036000291452")
+        tap(app.buttons["thing-Rose soap"])
+        tap(app.buttons["Edit"])
+        let scan = app.buttons["scanHere"]
+        for _ in 0..<6 where !(scan.exists && scan.isHittable) { app.swipeUp() }
+        shot("EditBarcode")
+        tap(scan)
+        type("4006381333931")
+        see(app.staticTexts["Cleansing balm has this barcode too."])
+        tap(app.buttons["Remove barcode 4006381333931"])
+        XCTAssertTrue(app.staticTexts["Cleansing balm has this barcode too."].waitForNonExistence(timeout: 6))
+        tap(app.buttons["Save"])
+        see(app.staticTexts["Barcode, 0036000291452"])
+    }
+
+    /// Runs after testFinishAndSkip of version 1.2.0, on the same phone.
     func testUpdateKeepsEverything() {
         launch()
         shot("Updated")
@@ -371,5 +438,11 @@ import XCTest
         tap(app.tabBars.buttons["To buy"])
         tap(app.buttons["Bought Cleansing balm"])
         shot("ToBuyDark")
+        tap(app.tabBars.buttons["Home"])
+        for _ in 0..<3 where !app.buttons["Scan a barcode"].exists { tap(app.navigationBars.buttons.firstMatch) }
+        tap(app.buttons["Scan a barcode"])
+        type("4006381333931")
+        see(app.staticTexts["Not in Armoire yet"])
+        shot("ScanDark")
     }
 }

@@ -10,6 +10,7 @@ A home stock app for iPhone. Sort skin care, makeup, hair products, sewing, knit
 - **Choose items** to move, list or delete them together. Deleted items can come back for 30 days.
 - **Used up:** note when you open and finish something, see how long it usually lasts, and say whether you’d buy it again.
 - **Shopping list:** one tap ticks something off and adds it to your stock. Untick it if you change your mind.
+- **Barcodes:** scan one to find an item, change how many you have or tick it off your list. It’s all done on the device, so a new barcode needs its item’s name once.
 - **Dates:** a use-by date, or the day you opened something and how many months it lasts, with reminders if you want them.
 - **Find** searches names, brands, shades, places and categories.
 - **Backups** to a file or automatically to a folder. Everything else stays on the device.

@@ -214,6 +214,16 @@ extension FlowTests {
         reach(app.buttons["Bought more Cleansing balm"])
         shot("BigBought")
         reach(app.buttons["Put Cleansing balm back on the list"])
+        tap(app.tabBars.buttons["Home"])
+        for _ in 0..<3 where !app.buttons["Scan a barcode"].exists { tap(app.navigationBars.buttons.firstMatch) }
+        tap(app.buttons["Scan a barcode"])
+        reach(app.buttons["Use this number"])
+        shot("BigScan")
+        type("4006381333931")
+        reach(app.buttons["Add a new item"])
+        reach(app.buttons["It’s something I have"])
+        reach(app.buttons["Scan another"])
+        shot("BigScan2")
     }
     /// The longest word has to fit on one line, or it’s broken in the middle or cut short.
     func fits(_ word: String, _ style: UIFont.TextStyle, _ weight: UIFont.Weight, in element: XCUIElement, margin: CGFloat = 0, file: StaticString = #filePath, line: UInt = #line) {
